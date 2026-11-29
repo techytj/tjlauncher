@@ -61,6 +61,20 @@ final class Nav {
      * match, picks the TV settings app (or a system app) rather than showing a chooser.
      */
     static boolean startVerified(Activity a, Intent i) {
+        Intent x = resolveVerified(a, i);
+        return x != null && start(a, x);
+    }
+
+    /** True if at least one of the intents would open a real, launchable screen. */
+    static boolean canStartAny(Activity a, Intent... intents) {
+        for (Intent i : intents) {
+            if (i != null && resolveVerified(a, i) != null) return true;
+        }
+        return false;
+    }
+
+    /** {@code i} pinned to the best launchable activity, or null if there isn't one. */
+    private static Intent resolveVerified(Activity a, Intent i) {
         PackageManager pm = a.getPackageManager();
         List<ResolveInfo> found = pm.queryIntentActivities(i,
                 i.getComponent() != null ? 0 : PackageManager.MATCH_DEFAULT_ONLY);
@@ -69,9 +83,8 @@ final class Nav {
             if (!launchable(a, ri.activityInfo)) continue;
             if (pick == null || rank(ri) > rank(pick)) pick = ri;
         }
-        if (pick == null) return false;
-        Intent x = new Intent(i).setClassName(pick.activityInfo.packageName, pick.activityInfo.name);
-        return start(a, x);
+        if (pick == null) return null;
+        return new Intent(i).setClassName(pick.activityInfo.packageName, pick.activityInfo.name);
     }
 
     private static int rank(ResolveInfo ri) {
@@ -138,9 +151,5 @@ final class Nav {
 
     static void toast(Activity a, String msg) {
         Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
-    }
-
-    static void longToast(Activity a, String msg) {
-        Toast.makeText(a.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
     }
 }

@@ -7,8 +7,9 @@ A sleek, remote-first launcher for Android TV and Google TV.
   an app for options (☰ Menu works too, on remotes where the system doesn't claim it).
 - **All apps** – every installed app. Add or remove apps from Home, reorder them with
   the arrow keys, open app info or uninstall.
-- **Settings** – shortcuts into every area of the device settings (network, display &
-  sound, remotes, apps, power, developer options…) plus Lumen's own options:
+- **Settings** – shortcuts straight to device settings pages (network, remotes, apps,
+  power, developer options…). A shortcut only appears if it opens its own page on that
+  device; everything else is under "All settings". Plus Lumen's own options:
   default launcher, Home order (custom or most used), clock format, usage access and
   "Rebuild Home".
 
