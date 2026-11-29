@@ -81,10 +81,10 @@ public class SettingsActivity extends Activity {
                 Nav.action(Settings.ACTION_SETTINGS), Nav.component(TV, TV + ".MainSettings")));
         device.add(tile(R.drawable.ic_wifi, "Network & Internet", "Wi-Fi, Ethernet, proxy and IP settings", false, null,
                 Nav.action(Settings.ACTION_WIFI_SETTINGS), Nav.component(TV, TV + ".connectivity.NetworkActivity")));
-        device.add(tile(R.drawable.ic_tv, "Display & Sound", "Resolution, HDR, upscaling, audio output", false,
-                "Choose Device Preferences, then Display & Sound",
-                Nav.action(Settings.ACTION_DISPLAY_SETTINGS), Nav.action(Settings.ACTION_SOUND_SETTINGS),
-                Nav.component(TV, TV + ".device.displaysound.DisplaySoundActivity")));
+        // SHIELD has no stand-alone Display & Sound screen (its declared one crashes), and the
+        // Device Preferences page can't be opened directly, so this opens Settings with directions.
+        device.add(tile(R.drawable.ic_tv, "Device Preferences", "Display & Sound is in here, plus other device options", false,
+                "Choose Device Preferences — Display & Sound is inside"));
         device.add(tile(R.drawable.ic_gamepad, "Remotes & Accessories", "Pair a remote, controller or headphones", false, null,
                 Nav.action("com.google.android.intent.action.CONNECT_INPUT"),
                 Nav.component(TV, TV + ".accessories.AddAccessoryActivity"),

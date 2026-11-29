@@ -62,6 +62,16 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         f.addAction(Intent.ACTION_PACKAGE_REPLACED);
         f.addDataScheme("package");
         registerReceiver(packages, f);
+        handleOpen(getIntent());
+    }
+
+    /** Extra that opens one of Lumen's pages on launch: "apps" or "settings" (used by tools/ and shortcuts). */
+    static final String EXTRA_OPEN = "io.lumen.tv.OPEN";
+
+    private void handleOpen(Intent i) {
+        String page = i == null ? null : i.getStringExtra(EXTRA_OPEN);
+        if ("settings".equals(page)) Nav.page(this, SettingsActivity.class);
+        else if ("apps".equals(page)) Nav.page(this, AppsActivity.class);
     }
 
     @Override
@@ -90,6 +100,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (sheet != null) sheet.dismiss();
+        handleOpen(intent);
         if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
             gridScroll.smoothScrollTo(0, 0);
             row.focusIndex(0);
