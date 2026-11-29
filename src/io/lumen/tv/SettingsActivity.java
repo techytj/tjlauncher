@@ -77,36 +77,40 @@ public class SettingsActivity extends Activity {
 
         col.addView(Ui.label(this, "Device"), Ui.gutter(this, 30));
         List<View> device = new ArrayList<>();
-        device.add(tile(R.drawable.ic_tune, "All settings", "Every option on this device", true,
+        device.add(tile(R.drawable.ic_tune, "All settings", "Every option on this device", true, null,
                 Nav.action(Settings.ACTION_SETTINGS), Nav.component(TV, TV + ".MainSettings")));
-        device.add(tile(R.drawable.ic_wifi, "Network & Internet", "Wi-Fi, Ethernet, proxy and IP settings", false,
+        device.add(tile(R.drawable.ic_wifi, "Network & Internet", "Wi-Fi, Ethernet, proxy and IP settings", false, null,
                 Nav.action(Settings.ACTION_WIFI_SETTINGS), Nav.component(TV, TV + ".connectivity.NetworkActivity")));
         device.add(tile(R.drawable.ic_tv, "Display & Sound", "Resolution, HDR, upscaling, audio output", false,
-                Nav.component(TV, TV + ".device.displaysound.DisplaySoundActivity"),
-                Nav.action(Settings.ACTION_SOUND_SETTINGS), Nav.action(Settings.ACTION_DISPLAY_SETTINGS)));
-        device.add(tile(R.drawable.ic_gamepad, "Remotes & Accessories", "Pair a remote, controller or headphones", false,
+                "Choose Device Preferences, then Display & Sound",
+                Nav.action(Settings.ACTION_DISPLAY_SETTINGS), Nav.action(Settings.ACTION_SOUND_SETTINGS),
+                Nav.component(TV, TV + ".device.displaysound.DisplaySoundActivity")));
+        device.add(tile(R.drawable.ic_gamepad, "Remotes & Accessories", "Pair a remote, controller or headphones", false, null,
                 Nav.action("com.google.android.intent.action.CONNECT_INPUT"),
                 Nav.component(TV, TV + ".accessories.AddAccessoryActivity"),
                 Nav.action(Settings.ACTION_BLUETOOTH_SETTINGS)));
-        device.add(tile(R.drawable.ic_apps, "Apps", "Storage, permissions, clear cache, force stop", false,
+        device.add(tile(R.drawable.ic_apps, "Apps", "Storage, permissions, clear cache, force stop", false, null,
                 Nav.component(TV, TV + ".device.apps.AppsActivity"),
                 Nav.action(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)));
+        // Android TV has no stand-alone accounts screen (SYNC_SETTINGS crashes without an
+        // account extra), so this opens Settings with directions.
         device.add(tile(R.drawable.ic_person, "Accounts & Sign-in", "Google account and sync", false,
-                Nav.action(Settings.ACTION_SYNC_SETTINGS), Nav.action(Settings.ACTION_ADD_ACCOUNT)));
-        device.add(tile(R.drawable.ic_power, "Power & Sleep", "Sleep timer and power-on behaviour", false,
+                "Choose Accounts & sign-in"));
+        device.add(tile(R.drawable.ic_power, "Power & Sleep", "Sleep timer and power-on behaviour", false, null,
                 Nav.component(TV, TV + ".system.PowerSettingsActivity"),
                 Nav.action("android.settings.DREAM_SETTINGS")));
-        device.add(tile(R.drawable.ic_clock, "Date & Time", "Time zone and clock", false,
+        device.add(tile(R.drawable.ic_clock, "Date & Time", "Time zone and clock", false, null,
                 Nav.action(Settings.ACTION_DATE_SETTINGS)));
-        device.add(tile(R.drawable.ic_language, "Language", "System language and keyboard", false,
+        device.add(tile(R.drawable.ic_language, "Language", "System language and keyboard", false, null,
                 Nav.action(Settings.ACTION_LOCALE_SETTINGS)));
-        device.add(tile(R.drawable.ic_lock, "Security & Restrictions", "Unknown sources and restricted profile", false,
+        device.add(tile(R.drawable.ic_lock, "Security & Restrictions", "Unknown sources and restricted profile", false, null,
                 Nav.action(Settings.ACTION_SECURITY_SETTINGS)));
         device.add(tile(R.drawable.ic_code, "Developer options", "Network debugging and animation scales", false,
-                Nav.action(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                "Choose Device Preferences, then Developer options",
                 Nav.component(TV, TV + ".system.development.NvDevelopmentActivity"),
+                Nav.action(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
                 Nav.component(TV, TV + ".system.development.DevelopmentActivity")));
-        device.add(tile(R.drawable.ic_info, "About", "Device name, software version, updates", false,
+        device.add(tile(R.drawable.ic_info, "About", "Device name, software version, updates", false, null,
                 Nav.action(Settings.ACTION_DEVICE_INFO_SETTINGS)));
         col.addView(Ui.grid(this, device, COLS, tileW, gap, gap), Ui.gutter(this, 18));
 
@@ -146,10 +150,18 @@ public class SettingsActivity extends Activity {
         device.get(0).requestFocus();
     }
 
-    private SettingTile tile(int icon, String title, String desc, boolean featured, Intent... intents) {
+    /**
+     * A device settings shortcut. Tries each intent; if none can open directly on this device,
+     * opens the main Settings panel and shows {@code hint} (where to find the page).
+     */
+    private SettingTile tile(int icon, String title, String desc, boolean featured, String hint, Intent... intents) {
         SettingTile t = new SettingTile(this, icon, title, desc, tileH, featured);
         t.setOnClickListener(v -> {
-            if (!Nav.startAny(this, intents) && !Nav.startAny(this, Nav.action(Settings.ACTION_SETTINGS))) {
+            if (Nav.startAny(this, intents)) return;
+            if (Nav.startAny(this, Nav.action(Settings.ACTION_SETTINGS),
+                    Nav.component(TV, TV + ".MainSettings"))) {
+                Nav.longToast(this, hint != null ? hint : "Find " + title + " in Settings");
+            } else {
                 Nav.toast(this, title + " isn't available on this device");
             }
         });

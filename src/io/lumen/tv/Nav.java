@@ -3,10 +3,19 @@ package io.lumen.tv;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.Settings;
 import android.widget.Toast;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Starting apps, system screens and Lumen's own pages. */
 final class Nav {
@@ -37,9 +46,61 @@ final class Nav {
     /** Tries each intent in turn; portable intents go first, device-specific ones after. */
     static boolean startAny(Activity a, Intent... intents) {
         for (Intent i : intents) {
-            if (i != null && start(a, i)) return true;
+            if (i != null && startVerified(a, i)) return true;
         }
         return false;
+    }
+
+    private static final String PREFERRED_SETTINGS = "com.android.tv.settings";
+    private static final Map<String, Boolean> CLASS_CACHE = new HashMap<>();
+
+    /**
+     * Starts {@code i} only if it resolves to an exported activity whose code is really present.
+     * Some devices declare settings screens that crash on launch (e.g. SHIELD's Display & Sound
+     * activity), and a successful startActivity() can't tell us that. When several activities
+     * match, picks the TV settings app (or a system app) rather than showing a chooser.
+     */
+    static boolean startVerified(Activity a, Intent i) {
+        PackageManager pm = a.getPackageManager();
+        List<ResolveInfo> found = pm.queryIntentActivities(i,
+                i.getComponent() != null ? 0 : PackageManager.MATCH_DEFAULT_ONLY);
+        ResolveInfo pick = null;
+        for (ResolveInfo ri : found) {
+            if (!launchable(a, ri.activityInfo)) continue;
+            if (pick == null || rank(ri) > rank(pick)) pick = ri;
+        }
+        if (pick == null) return false;
+        Intent x = new Intent(i).setClassName(pick.activityInfo.packageName, pick.activityInfo.name);
+        return start(a, x);
+    }
+
+    private static int rank(ResolveInfo ri) {
+        if (PREFERRED_SETTINGS.equals(ri.activityInfo.packageName)) return 2;
+        return (ri.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? 1 : 0;
+    }
+
+    private static boolean launchable(Context c, ActivityInfo ai) {
+        if (!ai.exported && !ai.packageName.equals(c.getPackageName())) return false;
+        String cls = ai.targetActivity != null ? ai.targetActivity : ai.name;
+        return classExists(c, ai.packageName, cls);
+    }
+
+    private static synchronized boolean classExists(Context c, String pkg, String cls) {
+        String key = pkg + "/" + cls;
+        Boolean known = CLASS_CACHE.get(key);
+        if (known != null) return known;
+        boolean ok;
+        try {
+            Context pc = c.createPackageContext(pkg, Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+            Class.forName(cls, false, pc.getClassLoader());
+            ok = true;
+        } catch (ClassNotFoundException | NoClassDefFoundError e) {
+            ok = false;
+        } catch (Throwable t) {
+            ok = true; // Can't inspect it; let the system try.
+        }
+        CLASS_CACHE.put(key, ok);
+        return ok;
     }
 
     static Intent action(String action) {
@@ -77,5 +138,9 @@ final class Nav {
 
     static void toast(Activity a, String msg) {
         Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    static void longToast(Activity a, String msg) {
+        Toast.makeText(a.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
     }
 }
