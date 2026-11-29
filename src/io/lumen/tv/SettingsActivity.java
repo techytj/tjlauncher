@@ -76,7 +76,7 @@ public class SettingsActivity extends Activity {
         col.addView(Ui.text(this, deviceLine(), 15, Ui.TEXT2, Ui.REGULAR), Ui.gutter(this, 8));
 
         List<View> device = new ArrayList<>();
-        add(device, tile(R.drawable.ic_tune, "All settings", "Every option on this device", true,
+        add(device, tile(R.drawable.ic_tune, "All settings", "Includes Display & Sound and Accounts & Sign-in", true,
                 Nav.action(Settings.ACTION_SETTINGS), Nav.component(TV, TV + ".MainSettings")));
         add(device, tile(R.drawable.ic_wifi, "Network & Internet", "Wi-Fi, Ethernet, proxy and IP settings", false,
                 Nav.action(Settings.ACTION_WIFI_SETTINGS), Nav.component(TV, TV + ".connectivity.NetworkActivity")));
