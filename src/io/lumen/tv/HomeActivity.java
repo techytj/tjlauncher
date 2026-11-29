@@ -34,7 +34,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
     private int accent = Ui.DEFAULT_ACCENT;
     private ValueAnimator accentAnim;
     private TextClock clock, date;
-    private TextView heroTitle;
+    private TextView heroTitle, heroSub;
     private LinearLayout hints;
     private FavoriteGrid row;
     private ScrollView gridScroll;
@@ -161,15 +161,26 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         FrameLayout bar = new FrameLayout(this);
         bar.setClipChildren(false);
         bar.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout heroCol = new LinearLayout(this);
+        heroCol.setOrientation(LinearLayout.VERTICAL);
+        heroCol.setGravity(Gravity.CENTER_HORIZONTAL);
         heroTitle = Ui.text(this, 30, Ui.TEXT, Ui.MEDIUM);
         heroTitle.setSingleLine(true);
         heroTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         heroTitle.setGravity(Gravity.CENTER);
+        heroCol.addView(heroTitle, Ui.matchWrap());
+        heroSub = Ui.text(this, 15, Ui.TEXT2, Ui.REGULAR);
+        heroSub.setSingleLine(true);
+        heroSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heroSub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams slp = Ui.matchWrap();
+        slp.topMargin = Ui.dp(this, 8);
+        heroCol.addView(heroSub, slp);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
         // Keep clear of the clock on the left and the buttons on the right.
         tlp.leftMargin = tlp.rightMargin = Ui.dp(this, 200);
-        bar.addView(heroTitle, tlp);
+        bar.addView(heroCol, tlp);
         content.addView(bar, Ui.gutter(this, 0));
 
         // Section header with the remote hints on the right.
@@ -249,9 +260,18 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
     }
 
     private void hero(Object key, String title) {
+        hero(key, title, null);
+    }
+
+    /** Shows {@code title} centred at the top, with {@code sub} under it (hidden when null). */
+    private void hero(Object key, String title, String sub) {
         if (key == heroKey) return;
         heroKey = key;
         heroTitle.setText(title);
+        heroSub.setText(sub);
+        heroSub.setVisibility(sub == null ? View.GONE : View.VISIBLE);
+        heroSub.setAlpha(0f);
+        heroSub.animate().alpha(1f).setDuration(300).setStartDelay(40).start();
         heroTitle.setAlpha(0f);
         heroTitle.setTranslationY(Ui.dp(this, 8));
         heroTitle.animate().alpha(1f).translationY(0).setDuration(240).setInterpolator(Ui.EASE).start();
@@ -282,7 +302,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
 
     @Override
     public void onCardFocused(AppCard card) {
-        hero(card, card.app.label);
+        hero(card, card.app.label, Taglines.of(card.app.pkg));
         backdrop.setBitmap(card.app.soft());
         tint(card.app.accent);
     }
@@ -304,7 +324,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         View f = getCurrentFocus();
         if (f instanceof AppCard) {
             heroKey = null;
-            hero(f, ((AppCard) f).app.label);
+            hero(f, ((AppCard) f).app.label, Taglines.of(((AppCard) f).app.pkg));
         }
     }
 
