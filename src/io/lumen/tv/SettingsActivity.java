@@ -51,6 +51,7 @@ public class SettingsActivity extends Activity {
         if (request == Launchers.REQUEST_HOME_ROLE) {
             updateLumenTiles();
             if (Launchers.lumenIsHome(this)) Nav.toast(this, "Lumen is now your Home screen");
+            else if (Launchers.overriding(this) != null) showLauncherOptions();
         }
     }
 
@@ -171,9 +172,7 @@ public class SettingsActivity extends Activity {
 
     private void updateLumenTiles() {
         if (launcherTile == null) return;
-        String cur = Launchers.currentPkg(this);
-        launcherTile.setDescription(Launchers.lumenIsHome(this) ? "Lumen is your Home screen"
-                : "Using " + Launchers.label(this, cur) + " · press to switch");
+        launcherTile.setDescription(launcherStatus());
         sortTile.setDescription(Prefs.sortByUsage(this) ? "Most used first (automatic)" : "Your custom order");
         clockTile.setDescription(Prefs.clock24(this) ? "24-hour" : "12-hour");
         usageTile.setDescription(Usage.granted(this) ? "On · apps are ranked by watch time"
@@ -182,27 +181,59 @@ public class SettingsActivity extends Activity {
 
     // ---------------------------------------------------------------- default launcher
 
+    private String launcherStatus() {
+        if (Launchers.lumenIsHome(this)) return "Lumen is your Home screen";
+        ResolveInfo over = Launchers.overriding(this);
+        if (over != null) {
+            return Launchers.label(this, over.activityInfo.packageName) + " keeps the Home button · press for how to change it";
+        }
+        return "Using " + Launchers.label(this, Launchers.currentPkg(this)) + " · press to switch";
+    }
+
+    /**
+     * The Default launcher options. Three cases: Lumen is Home; another launcher outranks Lumen
+     * so Android ignores the user's choice (it has to be turned off from a computer); or the
+     * user can simply pick in Android's prompt.
+     */
     private void showLauncherOptions() {
-        boolean lumenHome = Launchers.lumenIsHome(this);
-        ResolveInfo stock = Launchers.stock(this);
-        String stockName = stock != null ? Launchers.label(this, stock.activityInfo.packageName) : null;
         List<OptionsSheet.Option> o = new ArrayList<>();
-        if (!lumenHome) {
+        String sub;
+        ResolveInfo over = Launchers.overriding(this);
+        String off = Launchers.disabledStock(this);
+
+        if (Launchers.lumenIsHome(this)) {
+            if (off != null) {
+                String name = Launchers.label(this, off);
+                sub = "Lumen answers the Home button because " + name + " is turned off. To switch back, turn "
+                        + name + " on again from a computer:\n\n" + Launchers.enableCommand(off);
+            } else {
+                sub = "Lumen answers the Home button. Android asks you to confirm any change.";
+                if (!Launchers.others(this).isEmpty()) {
+                    ResolveInfo stock = Launchers.stock(this);
+                    String name = Launchers.label(this, stock.activityInfo.packageName);
+                    o.add(new OptionsSheet.Option(R.drawable.ic_refresh, "Switch back to " + name,
+                            () -> Launchers.openPicker(this)));
+                    o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + name, () -> Launchers.openStock(this)));
+                }
+            }
+        } else if (over != null) {
+            String pkg = over.activityInfo.packageName;
+            String name = Launchers.label(this, pkg);
+            sub = (Launchers.lumenChosen(this) ? "You chose Lumen, but on" : "On") + " this device " + name
+                    + " always takes the Home button, whatever you choose. To use Lumen as your Home screen, turn "
+                    + name + " off from a computer:\n\n" + Launchers.disableCommand(pkg)
+                    + "\n\nNothing is uninstalled. To undo it:\n\n" + Launchers.enableCommand(pkg);
+            o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + name, () -> Launchers.openStock(this)));
+        } else {
+            String cur = Launchers.label(this, Launchers.currentPkg(this));
+            sub = "The Home button opens " + cur + ". Android asks you to confirm any change, and you can switch back at any time.";
             o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use Lumen as Home screen", () -> Launchers.requestLumen(this)));
+            if (!Launchers.others(this).isEmpty()) {
+                o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + Launchers.label(this,
+                        Launchers.stock(this).activityInfo.packageName), () -> Launchers.openStock(this)));
+            }
         }
-        if (stockName != null) {
-            o.add(new OptionsSheet.Option(R.drawable.ic_refresh,
-                    lumenHome ? "Switch back to " + stockName : "Keep " + stockName,
-                    () -> {
-                        if (lumenHome) Launchers.openPicker(this);
-                        else Nav.toast(this, stockName + " stays your Home screen");
-                    }));
-            o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + stockName, () -> Launchers.openStock(this)));
-        }
-        o.add(new OptionsSheet.Option(R.drawable.ic_tune, "Choose Home app…", () -> Launchers.openPicker(this)));
-        String sub = (lumenHome ? "Lumen answers the Home button." : "The Home button opens "
-                + Launchers.label(this, Launchers.currentPkg(this)) + ".")
-                + " Android asks you to confirm any change, and you can switch back at any time.";
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Close", () -> {}));
         sheet = new OptionsSheet(this, root, scroll, "Default launcher", sub, null, o);
         sheet.show();
     }

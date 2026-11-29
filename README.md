@@ -53,8 +53,10 @@ Lumen → Settings → **Default launcher**:
 Android doesn't let an app change the default launcher silently, so every
 switch goes through the system prompt.
 
-Some devices, Google TV ones especially, send the Home button to their stock launcher
-whatever the default is. On those, the only way to use another launcher is to
+Some devices send the Home button to their stock launcher whatever the default is:
+the stock launcher declares a priority no installed app is allowed to match, so
+Android ignores the user's choice. NVIDIA SHIELD (Android TV Home) and Google TV
+devices do this. Lumen detects it and shows the commands below in Default launcher. On those, the only way to use another launcher is to
 disable the stock one over adb. That's reversible:
 
 ```sh

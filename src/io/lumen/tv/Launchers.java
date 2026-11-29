@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.ComponentName;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
@@ -24,12 +27,78 @@ final class Launchers {
             "com.android.tv.settings", "com.android.settings", "com.google.android.tungsten.setupwraith",
             "com.android.provision", "com.google.android.setupwizard"};
 
+    /** Stock launchers of Android TV / Google TV devices. */
+    private static final String[] STOCK = {
+            "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
+            "com.google.android.leanbacklauncher", "com.amazon.tv.launcher"};
+
     private Launchers() {}
+
+    private static Intent homeIntent() {
+        return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+    }
+
+    private static boolean ignored(String pkg) {
+        for (String ig : IGNORE) if (ig.equals(pkg)) return true;
+        return false;
+    }
+
+    /**
+     * A Home app that outranks Lumen, or null. A system launcher can declare a higher priority
+     * than any installed app may, and Android then sends the Home button straight to it and
+     * ignores the user's choice (SHIELD's Android TV Home does this). The only way around it is
+     * to turn that launcher off.
+     */
+    static ResolveInfo overriding(Context c) {
+        List<ResolveInfo> all = c.getPackageManager().queryIntentActivities(homeIntent(), PackageManager.MATCH_DEFAULT_ONLY);
+        int mine = Integer.MIN_VALUE;
+        for (ResolveInfo ri : all) if (ri.activityInfo.packageName.equals(c.getPackageName())) mine = ri.priority;
+        if (mine == Integer.MIN_VALUE) return null;
+        ResolveInfo best = null;
+        for (ResolveInfo ri : all) {
+            String pkg = ri.activityInfo.packageName;
+            if (pkg.equals(c.getPackageName()) || ignored(pkg)) continue;
+            if (ri.priority > mine && (best == null || ri.priority > best.priority)) best = ri;
+        }
+        return best;
+    }
+
+    /** True if the user picked Lumen in Android's Home picker, whether or not that took effect. */
+    static boolean lumenChosen(Context c) {
+        List<IntentFilter> filters = new ArrayList<>();
+        List<ComponentName> names = new ArrayList<>();
+        c.getPackageManager().getPreferredActivities(filters, names, c.getPackageName());
+        for (IntentFilter f : filters) if (f.hasCategory(Intent.CATEGORY_HOME)) return true;
+        return false;
+    }
+
+    /** The package of a stock launcher that is installed but turned off, or null. */
+    static String disabledStock(Context c) {
+        PackageManager pm = c.getPackageManager();
+        for (String pkg : STOCK) {
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, PackageManager.MATCH_DISABLED_COMPONENTS);
+                if (!ai.enabled || pm.getApplicationEnabledSetting(pkg) >= PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                    return pkg;
+                }
+            } catch (PackageManager.NameNotFoundException | IllegalArgumentException ignored) {
+                // Not installed.
+            }
+        }
+        return null;
+    }
+
+    static String disableCommand(String pkg) {
+        return "adb shell pm disable-user --user 0 " + pkg;
+    }
+
+    static String enableCommand(String pkg) {
+        return "adb shell pm enable " + pkg;
+    }
 
     /** Package of the current default Home app, or null when the user hasn't chosen one. */
     static String currentPkg(Context c) {
-        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        ResolveInfo ri = c.getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        ResolveInfo ri = c.getPackageManager().resolveActivity(homeIntent(), PackageManager.MATCH_DEFAULT_ONLY);
         if (ri == null || ri.activityInfo == null) return null;
         String pkg = ri.activityInfo.packageName;
         return "android".equals(pkg) ? null : pkg;
@@ -42,13 +111,10 @@ final class Launchers {
     /** Other Home apps installed on the device: the stock launcher and any third-party ones. */
     static List<ResolveInfo> others(Context c) {
         PackageManager pm = c.getPackageManager();
-        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         List<ResolveInfo> out = new ArrayList<>();
-        outer:
-        for (ResolveInfo ri : pm.queryIntentActivities(home, 0)) {
+        for (ResolveInfo ri : pm.queryIntentActivities(homeIntent(), 0)) {
             String pkg = ri.activityInfo.packageName;
-            if (pkg.equals(c.getPackageName())) continue;
-            for (String ig : IGNORE) if (ig.equals(pkg)) continue outer;
+            if (pkg.equals(c.getPackageName()) || ignored(pkg)) continue;
             out.add(ri);
         }
         return out;
@@ -58,7 +124,8 @@ final class Launchers {
         if (pkg == null) return "None";
         try {
             PackageManager pm = c.getPackageManager();
-            return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+            return String.valueOf(pm.getApplicationLabel(
+                    pm.getApplicationInfo(pkg, PackageManager.MATCH_DISABLED_COMPONENTS)));
         } catch (PackageManager.NameNotFoundException e) {
             return pkg;
         }
