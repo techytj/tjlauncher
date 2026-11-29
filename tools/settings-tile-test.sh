@@ -14,9 +14,10 @@ DEV="${1:?usage: $0 <device-ip:port> [outdir]}"
 OUT="${2:-build/tile-test}"
 mkdir -p "$OUT"
 S="adb -s $DEV"
-names=("All settings" "Network & Internet" "Remotes & Accessories" "Apps" "Power & Sleep" "Date & Time" "Language" "Security & Restrictions"
-       "Developer options" "About" "Default launcher" "Home order" "Clock" "Usage access" "Rebuild Home")
-NDEV=10  # tiles in the Device section (the rest are Lumen's)
+names=("Default launcher" "Home order" "Clock" "Usage access" "Rebuild Home"
+       "All settings" "Network & Internet" "Remotes & Accessories" "Apps" "Power & Sleep" "Date & Time" "Language"
+       "Security & Restrictions" "Developer options" "About")
+NLUM=5  # tiles in the Lumen section, which comes first (the rest are Device tiles)
 
 key() { $S shell input keyevent "$@"; }
 top() { $S shell dumpsys window | grep -m1 mCurrentFocus | grep -oE '[a-zA-Z0-9.]+/[A-Za-z0-9.$]+' | head -1; }
@@ -49,9 +50,9 @@ for k in "${!names[@]}"; do
     echo "ABORT at $k: Lumen Settings didn't open (front window: $t); no keys sent"
     exit 1
   fi
-  # Device tiles fill rows of 4; the Lumen section starts on a new row.
-  if ((k < NDEV)); then r=$((k / 4)); c=$((k % 4))
-  else j=$((k - NDEV)); r=$(((NDEV + 3) / 4 + j / 4)); c=$((j % 4)); fi
+  # Lumen tiles fill rows of 4; the Device section starts on a new row.
+  if ((k < NLUM)); then r=$((k / 4)); c=$((k % 4))
+  else j=$((k - NLUM)); r=$(((NLUM + 3) / 4 + j / 4)); c=$((j % 4)); fi
   for ((i = 0; i < r; i++)); do key DPAD_DOWN; sleep 0.35; done
   for ((i = 0; i < c; i++)); do key DPAD_RIGHT; sleep 0.35; done
   t=$(top); f=$(focused_desc)

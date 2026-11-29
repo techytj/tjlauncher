@@ -102,12 +102,7 @@ public class SettingsActivity extends Activity {
                 Nav.component(TV, TV + ".system.development.DevelopmentActivity")));
         add(device, tile(R.drawable.ic_info, "About", "Device name, software version, updates", false,
                 Nav.action(Settings.ACTION_DEVICE_INFO_SETTINGS)));
-        if (!device.isEmpty()) {
-            col.addView(Ui.label(this, "Device"), Ui.gutter(this, 30));
-            col.addView(Ui.grid(this, device, COLS, tileW, gap, gap), Ui.gutter(this, 18));
-        }
 
-        col.addView(Ui.label(this, "Lumen"), Ui.gutter(this, 34));
         List<View> lumen = new ArrayList<>();
         launcherTile = new SettingTile(this, R.drawable.ic_apps, "Default launcher", "", tileH, false);
         launcherTile.setOnClickListener(v -> showLauncherOptions());
@@ -135,12 +130,19 @@ public class SettingsActivity extends Activity {
                 "Reset the Home row to your most used apps", tileH, false);
         rebuild.setOnClickListener(v -> confirmRebuild());
         lumen.add(rebuild);
+
+        // Lumen's own options first, then the device's.
+        col.addView(Ui.label(this, "Lumen"), Ui.gutter(this, 30));
         col.addView(Ui.grid(this, lumen, COLS, tileW, gap, gap), Ui.gutter(this, 18));
+        if (!device.isEmpty()) {
+            col.addView(Ui.label(this, "Device"), Ui.gutter(this, 34));
+            col.addView(Ui.grid(this, device, COLS, tileW, gap, gap), Ui.gutter(this, 18));
+        }
 
         scroll.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        (device.isEmpty() ? lumen.get(0) : device.get(0)).requestFocus();
+        lumen.get(0).requestFocus();
     }
 
     /**
