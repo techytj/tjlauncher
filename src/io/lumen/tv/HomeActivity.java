@@ -141,7 +141,31 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         dlp.topMargin = Ui.dp(this, 6);
         clockCol.addView(date, dlp);
         top.addView(clockCol);
-        top.addView(Ui.spacer(this));
+
+        // Hero, beside the clock: name of whatever is focused, plus how much it's been used.
+        View rule = new View(this);
+        rule.setBackgroundColor(Ui.withAlpha(Ui.TEXT, 0x26));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 1), Ui.dp(this, 64));
+        rlp.leftMargin = Ui.dp(this, 36);
+        rlp.topMargin = Ui.dp(this, 10);
+        top.addView(rule, rlp);
+        LinearLayout heroCol = new LinearLayout(this);
+        heroCol.setOrientation(LinearLayout.VERTICAL);
+        heroTitle = Ui.text(this, 30, Ui.TEXT, Ui.MEDIUM);
+        heroTitle.setSingleLine(true);
+        heroTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heroCol.addView(heroTitle, Ui.matchWrap());
+        heroSub = Ui.text(this, 15, Ui.TEXT2, Ui.REGULAR);
+        heroSub.setSingleLine(true);
+        heroSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = Ui.matchWrap();
+        slp.topMargin = Ui.dp(this, 6);
+        heroCol.addView(heroSub, slp);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        hlp.leftMargin = Ui.dp(this, 36);
+        hlp.rightMargin = Ui.dp(this, 16);
+        hlp.topMargin = Ui.dp(this, 8);
+        top.addView(heroCol, hlp);
 
         PillButton search = new PillButton(this, R.drawable.ic_search, "Search");
         search.setOnClickListener(v -> Nav.search(this));
@@ -158,14 +182,6 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         }
         content.addView(top, Ui.gutter(this, 0));
 
-        // Hero: name of whatever is focused, plus how much it's been used.
-        heroTitle = Ui.text(this, 34, Ui.TEXT, Ui.MEDIUM);
-        heroTitle.setSingleLine(true);
-        content.addView(heroTitle, Ui.gutter(this, 22));
-        heroSub = Ui.text(this, 15, Ui.TEXT2, Ui.REGULAR);
-        heroSub.setSingleLine(true);
-        content.addView(heroSub, Ui.gutter(this, 10));
-
         // Section header with the remote hints on the right.
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -174,7 +190,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         hints = new LinearLayout(this);
         hints.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         header.addView(hints);
-        content.addView(header, Ui.gutter(this, 26));
+        content.addView(header, Ui.gutter(this, 30));
         defaultHints();
 
         // The apps: rows of four that scroll vertically under the fixed header.
