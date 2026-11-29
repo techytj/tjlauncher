@@ -19,14 +19,15 @@ import java.util.List;
 import java.util.Map;
 
 /** Second page: every installed app, plus the Home row for adding, removing and reordering. */
-public class AppsActivity extends Activity implements FavoriteRow.Listener {
+public class AppsActivity extends Activity implements FavoriteGrid.Listener {
     private static final int COLS = 5;
 
     private FrameLayout root;
     private ScrollView scroll;
     private LinearLayout col;
     private TextView subtitle, stripHint, stripEmpty;
-    private FavoriteRow strip;
+    private FavoriteGrid strip;
+    private int cardW, cardH, hGap;
     private LinearLayout gridHolder;
     private LinearLayout hints;
     private final Map<String, AppCard> gridCards = new HashMap<>();
@@ -82,9 +83,12 @@ public class AppsActivity extends Activity implements FavoriteRow.Listener {
         content(Ui.label(this, "On your Home screen"), 30);
         stripHint = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR);
         content(stripHint, 6);
-        strip = new FavoriteRow(this, Ui.dp(this, 176), Ui.dp(this, 99), Ui.dp(this, 18),
-                Ui.dp(this, Ui.GUTTER), Ui.dp(this, 16), this);
-        col.addView(strip.scroll, Ui.matchWrap());
+        int usable = getResources().getDisplayMetrics().widthPixels - 2 * Ui.dp(this, Ui.GUTTER);
+        hGap = Ui.dp(this, 24);
+        cardW = (usable - (COLS - 1) * hGap) / COLS;
+        cardH = cardW * 9 / 16;
+        strip = new FavoriteGrid(this, COLS, cardW, cardH, hGap, Ui.dp(this, 22), this);
+        content(strip.view, 20);
         stripEmpty = Ui.text(this, "Nothing here yet. Hold OK on any app below and choose “Add to Home”.",
                 15, Ui.TEXT2, Ui.REGULAR);
         stripEmpty.setVisibility(View.GONE);
@@ -129,10 +133,6 @@ public class AppsActivity extends Activity implements FavoriteRow.Listener {
     private void buildGrid(List<AppInfo> all) {
         gridHolder.removeAllViews();
         gridCards.clear();
-        int usable = getResources().getDisplayMetrics().widthPixels - 2 * Ui.dp(this, Ui.GUTTER);
-        int hGap = Ui.dp(this, 24);
-        int cardW = (usable - (COLS - 1) * hGap) / COLS;
-        int cardH = cardW * 9 / 16;
         List<View> cells = new ArrayList<>();
         for (AppInfo a : all) {
             LinearLayout cell = new LinearLayout(this);
@@ -165,7 +165,7 @@ public class AppsActivity extends Activity implements FavoriteRow.Listener {
         List<AppInfo> favs = Prefs.favorites(this);
         if (force || !strip.sameAs(favs)) strip.setItems(favs);
         stripEmpty.setVisibility(favs.isEmpty() ? View.VISIBLE : View.GONE);
-        strip.scroll.setVisibility(favs.isEmpty() ? View.GONE : View.VISIBLE);
+        strip.view.setVisibility(favs.isEmpty() ? View.GONE : View.VISIBLE);
         stripHint.setText(Prefs.sortByUsage(this)
                 ? "Sorted by most used · press OK on an app to remove it (change sorting in Settings)"
                 : "Press OK on an app to move or remove it");
@@ -205,8 +205,8 @@ public class AppsActivity extends Activity implements FavoriteRow.Listener {
         if (!Prefs.sortByUsage(this) && strip.items().size() > 1) {
             o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
                 strip.startMove(card);
-                stripHint.setText("◀ ▶ to move " + a.label + " · OK to place it");
-                Ui.setHints(hints, "◀ ▶", "Move", "OK", "Place");
+                stripHint.setText("Use the arrows to move " + a.label + " · OK to place it");
+                Ui.setHints(hints, "◀ ▲ ▼ ▶", "Move", "OK", "Place");
             }));
         }
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Home", () -> {
@@ -234,7 +234,7 @@ public class AppsActivity extends Activity implements FavoriteRow.Listener {
 
     @Override
     public void onCardFocused(AppCard card) {
-        scroll.smoothScrollTo(0, 0);
+        // The page's ScrollView keeps the focused card in view.
     }
 
     @Override

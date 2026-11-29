@@ -16,14 +16,17 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** The Home screen: clock, the focused app's hero area, and the row of Home apps. */
-public class HomeActivity extends Activity implements FavoriteRow.Listener {
+/** The Home screen: clock, the focused app's hero area, and a vertically scrolling grid of Home apps. */
+public class HomeActivity extends Activity implements FavoriteGrid.Listener {
+    private static final int COLS = 4;
+
     private FrameLayout root;
     private LinearLayout content;
     private BackdropView backdrop;
@@ -33,7 +36,8 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
     private TextClock clock, date;
     private TextView heroTitle, heroSub;
     private LinearLayout hints;
-    private FavoriteRow row;
+    private FavoriteGrid row;
+    private ScrollView gridScroll;
     private ActionCard editCard;
     private OptionsSheet sheet;
     private Object heroKey;
@@ -87,7 +91,7 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
         super.onNewIntent(intent);
         if (sheet != null) sheet.dismiss();
         if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            row.scroll.smoothScrollTo(0, 0);
+            gridScroll.smoothScrollTo(0, 0);
             row.focusIndex(0);
         }
     }
@@ -104,8 +108,9 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setClipChildren(false);
-        content.setPadding(0, Ui.dp(this, 30), 0, Ui.dp(this, 26));
+        // Clip so the scrolling grid tucks under the header instead of drawing over it.
+        content.setClipChildren(true);
+        content.setPadding(0, Ui.dp(this, 30), 0, 0);
 
         // Top bar: clock on the left, actions on the right.
         LinearLayout top = new LinearLayout(this);
@@ -142,33 +147,54 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
         }
         content.addView(top, Ui.gutter(this, 0));
 
-        View flex = new View(this);
-        content.addView(flex, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
         // Hero: name of whatever is focused, plus how much it's been used.
-        heroTitle = Ui.text(this, 36, Ui.TEXT, Ui.MEDIUM);
+        heroTitle = Ui.text(this, 34, Ui.TEXT, Ui.MEDIUM);
         heroTitle.setSingleLine(true);
-        content.addView(heroTitle, Ui.gutter(this, 0));
+        content.addView(heroTitle, Ui.gutter(this, 22));
         heroSub = Ui.text(this, 15, Ui.TEXT2, Ui.REGULAR);
         heroSub.setSingleLine(true);
         content.addView(heroSub, Ui.gutter(this, 10));
 
-        content.addView(Ui.label(this, "Your apps"), Ui.gutter(this, 26));
+        // Section header with the remote hints on the right.
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(Ui.label(this, "Your apps"));
+        header.addView(Ui.spacer(this));
+        hints = new LinearLayout(this);
+        hints.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        header.addView(hints);
+        content.addView(header, Ui.gutter(this, 26));
+        defaultHints();
 
-        row = new FavoriteRow(this, Ui.dp(this, 208), Ui.dp(this, 117), Ui.dp(this, 20),
-                Ui.dp(this, Ui.GUTTER), Ui.dp(this, 18), this);
+        // The apps: rows of four that scroll vertically under the fixed header.
+        int usable = getResources().getDisplayMetrics().widthPixels - 2 * Ui.dp(this, Ui.GUTTER);
+        int hGap = Ui.dp(this, 24);
+        int cardW = (usable - (COLS - 1) * hGap) / COLS;
+        int cardH = cardW * 9 / 16;
+        row = new FavoriteGrid(this, COLS, cardW, cardH, hGap, Ui.dp(this, 26), this);
         editCard = new ActionCard(this, R.drawable.ic_add, "Edit apps");
         editCard.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
         editCard.setOnFocusChangeListener((v, f) -> {
-            if (f) hero(v, "Edit Home screen", "Add, remove and reorder the apps on this row");
+            if (f) hero(v, "Edit Home screen", "Add, remove and reorder your apps");
         });
         row.setTrailing(editCard);
-        content.addView(row.scroll, Ui.matchWrap());
 
-        hints = new LinearLayout(this);
-        hints.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        content.addView(hints, Ui.gutter(this, 2));
-        defaultHints();
+        gridScroll = new ScrollView(this);
+        gridScroll.setVerticalScrollBarEnabled(false);
+        gridScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        gridScroll.setVerticalFadingEdgeEnabled(true);
+        gridScroll.setFadingEdgeLength(Ui.dp(this, 30));
+        gridScroll.setSmoothScrollingEnabled(true);
+        gridScroll.setFocusable(false);
+        LinearLayout gridPad = new LinearLayout(this);
+        gridPad.setOrientation(LinearLayout.VERTICAL);
+        gridPad.setClipChildren(false);
+        gridPad.setClipToPadding(false);
+        int pad = Ui.dp(this, Ui.GUTTER);
+        gridPad.setPadding(pad, Ui.dp(this, 20), pad, Ui.dp(this, 34));
+        gridPad.addView(row.view, Ui.wrap());
+        gridScroll.addView(gridPad, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(gridScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
@@ -224,7 +250,7 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
     }
 
     private String usageLine(AppInfo a) {
-        if (row.isMoving()) return "◀ ▶ to move · OK to place it";
+        if (row.isMoving()) return "Use the arrows to move it · OK to place it";
         int rank = AppRepo.rank(this, a);
         if (rank > 0) {
             String r = rank == 1 ? "Your most used app" : "#" + rank + " most used";
@@ -249,7 +275,6 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
 
     @Override
     public void onCardFocused(AppCard card) {
-        heroKey = null;
         hero(card, card.app.label, usageLine(card.app));
         backdrop.setBitmap(card.app.soft());
         tint(card.app.accent);
@@ -283,7 +308,7 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
         if (!Prefs.sortByUsage(this) && row.items().size() > 1) {
             o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
                 row.startMove(card);
-                Ui.setHints(hints, "◀ ▶", "Move", "OK", "Place");
+                Ui.setHints(hints, "◀ ▲ ▼ ▶", "Move", "OK", "Place");
                 heroSub.setText(usageLine(a));
             }));
         }
@@ -322,7 +347,7 @@ public class HomeActivity extends Activity implements FavoriteRow.Listener {
         if (k == KeyEvent.KEYCODE_BACK && Launchers.lumenIsHome(this)) {
             // As the launcher there is nowhere to go back to: return to the start of the row.
             if (e.getAction() == KeyEvent.ACTION_UP) {
-                row.scroll.smoothScrollTo(0, 0);
+                gridScroll.smoothScrollTo(0, 0);
                 row.focusIndex(0);
             }
             return true;
