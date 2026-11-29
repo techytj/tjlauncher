@@ -1,0 +1,332 @@
+package io.lumen.tv;
+
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextClock;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The Home screen: clock, the focused app's hero area, and the row of Home apps. */
+public class HomeActivity extends Activity implements FavoriteRow.Listener {
+    private FrameLayout root;
+    private LinearLayout content;
+    private BackdropView backdrop;
+    private GradientDrawable glow;
+    private int accent = Ui.DEFAULT_ACCENT;
+    private ValueAnimator accentAnim;
+    private TextClock clock, date;
+    private TextView heroTitle, heroSub;
+    private LinearLayout hints;
+    private FavoriteRow row;
+    private ActionCard editCard;
+    private OptionsSheet sheet;
+    private Object heroKey;
+    private int repoVersion = -1;
+    private boolean resumed;
+
+    private final BroadcastReceiver packages = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            AppRepo.invalidate();
+            if (resumed) refresh();
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        build();
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        f.addDataScheme("package");
+        registerReceiver(packages, f);
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(packages);
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        AppRepo.refreshUsage(this);
+        applyClockFormat();
+        refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    /** Pressing Home while Lumen is the launcher: tidy up and go back to the first app. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (sheet != null) sheet.dismiss();
+        if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            row.scroll.smoothScrollTo(0, 0);
+            row.focusIndex(0);
+        }
+    }
+
+    // ---------------------------------------------------------------- layout
+
+    private void build() {
+        root = new FrameLayout(this);
+        glow = Ui.glow(this, accent);
+        root.setBackground(Ui.pageBackground(this, glow));
+
+        backdrop = new BackdropView(this);
+        root.addView(backdrop, new FrameLayout.LayoutParams(Ui.dp(this, 660), Ui.dp(this, 400), Gravity.TOP | Gravity.END));
+
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setClipChildren(false);
+        content.setPadding(0, Ui.dp(this, 30), 0, Ui.dp(this, 26));
+
+        // Top bar: clock on the left, actions on the right.
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.TOP);
+        top.setClipChildren(false);
+        LinearLayout clockCol = new LinearLayout(this);
+        clockCol.setOrientation(LinearLayout.VERTICAL);
+        clock = new TextClock(this);
+        style(clock, 52, Ui.TEXT, Ui.LIGHT);
+        clock.setLetterSpacing(-0.01f);
+        clockCol.addView(clock);
+        date = new TextClock(this);
+        style(date, 15, Ui.TEXT2, Ui.REGULAR);
+        date.setFormat12Hour("EEEE, MMMM d");
+        date.setFormat24Hour("EEEE, MMMM d");
+        LinearLayout.LayoutParams dlp = Ui.wrap();
+        dlp.topMargin = Ui.dp(this, 6);
+        clockCol.addView(date, dlp);
+        top.addView(clockCol);
+        top.addView(Ui.spacer(this));
+
+        PillButton search = new PillButton(this, R.drawable.ic_search, "Search");
+        search.setOnClickListener(v -> Nav.search(this));
+        PillButton apps = new PillButton(this, R.drawable.ic_apps, "All apps");
+        apps.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
+        PillButton settings = new PillButton(this, R.drawable.ic_settings, "Settings");
+        settings.setOnClickListener(v -> Nav.page(this, SettingsActivity.class));
+        for (View v : new View[]{search, apps, settings}) {
+            v.setOnFocusChangeListener((x, f) -> { if (f) hero(x, ((PillButton) x).getContentDescription().toString(), pillHint(x)); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
+            lp.leftMargin = Ui.dp(this, 10);
+            lp.topMargin = Ui.dp(this, 8);
+            top.addView(v, lp);
+        }
+        content.addView(top, Ui.gutter(this, 0));
+
+        View flex = new View(this);
+        content.addView(flex, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Hero: name of whatever is focused, plus how much it's been used.
+        heroTitle = Ui.text(this, 36, Ui.TEXT, Ui.MEDIUM);
+        heroTitle.setSingleLine(true);
+        content.addView(heroTitle, Ui.gutter(this, 0));
+        heroSub = Ui.text(this, 15, Ui.TEXT2, Ui.REGULAR);
+        heroSub.setSingleLine(true);
+        content.addView(heroSub, Ui.gutter(this, 10));
+
+        content.addView(Ui.label(this, "Your apps"), Ui.gutter(this, 26));
+
+        row = new FavoriteRow(this, Ui.dp(this, 208), Ui.dp(this, 117), Ui.dp(this, 20),
+                Ui.dp(this, Ui.GUTTER), Ui.dp(this, 18), this);
+        editCard = new ActionCard(this, R.drawable.ic_add, "Edit apps");
+        editCard.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
+        editCard.setOnFocusChangeListener((v, f) -> {
+            if (f) hero(v, "Edit Home screen", "Add, remove and reorder the apps on this row");
+        });
+        row.setTrailing(editCard);
+        content.addView(row.scroll, Ui.matchWrap());
+
+        hints = new LinearLayout(this);
+        hints.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        content.addView(hints, Ui.gutter(this, 2));
+        defaultHints();
+
+        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+    }
+
+    private static void style(TextView t, float sp, int color, android.graphics.Typeface tf) {
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setTypeface(tf);
+        t.setIncludeFontPadding(false);
+    }
+
+    private String pillHint(View v) {
+        CharSequence d = v.getContentDescription();
+        if ("Search".contentEquals(d)) return "Search for movies, shows and apps";
+        if ("All apps".contentEquals(d)) return AppRepo.all(this).size() + " apps installed · add, remove and reorder";
+        return "Shield settings and launcher options";
+    }
+
+    private void applyClockFormat() {
+        String f = Prefs.clock24(this) ? "HH:mm" : "h:mm";
+        clock.setFormat12Hour(f);
+        clock.setFormat24Hour(f);
+    }
+
+    private void defaultHints() {
+        Ui.setHints(hints, "OK", "Open", "HOLD OK", "Options");
+    }
+
+    // ---------------------------------------------------------------- state
+
+    private void refresh() {
+        List<AppInfo> favs = Prefs.favorites(this);
+        if (row.sameAs(favs) && repoVersion == AppRepo.version()) return;
+        View f = getCurrentFocus();
+        int idx = f == null ? 0 : f == editCard ? favs.size() : row.indexOf(f);
+        boolean inRow = f == null || row.contains(f);
+        row.setItems(favs);
+        repoVersion = AppRepo.version();
+        if (inRow) row.focusIndex(Math.max(idx, 0));
+    }
+
+    private void hero(Object key, String title, String sub) {
+        if (key == heroKey) return;
+        heroKey = key;
+        heroTitle.setText(title);
+        heroSub.setText(sub);
+        heroTitle.setAlpha(0f);
+        heroTitle.setTranslationY(Ui.dp(this, 8));
+        heroTitle.animate().alpha(1f).translationY(0).setDuration(240).setInterpolator(Ui.EASE).start();
+        heroSub.setAlpha(0f);
+        heroSub.animate().alpha(1f).setDuration(300).setStartDelay(40).start();
+    }
+
+    private String usageLine(AppInfo a) {
+        if (row.isMoving()) return "◀ ▶ to move · OK to place it";
+        int rank = AppRepo.rank(this, a);
+        if (rank > 0) {
+            String r = rank == 1 ? "Your most used app" : "#" + rank + " most used";
+            return r + " · " + Ui.duration(a.usageMs) + " in the last 30 days";
+        }
+        return Usage.granted(this) ? "Not used in the last 30 days" : "Press OK to open";
+    }
+
+    private void tint(int target) {
+        if (accentAnim != null) accentAnim.cancel();
+        final int from = accent;
+        accentAnim = ValueAnimator.ofObject(new ArgbEvaluator(), from, target);
+        accentAnim.setDuration(500);
+        accentAnim.addUpdateListener(a -> {
+            accent = (int) a.getAnimatedValue();
+            glow.setColors(new int[]{Ui.withAlpha(accent, 0x4A), Ui.withAlpha(accent, 0)});
+        });
+        accentAnim.start();
+    }
+
+    // ---------------------------------------------------------------- row callbacks
+
+    @Override
+    public void onCardFocused(AppCard card) {
+        heroKey = null;
+        hero(card, card.app.label, usageLine(card.app));
+        backdrop.setBitmap(card.app.soft());
+        tint(card.app.accent);
+    }
+
+    @Override
+    public void onCardClicked(AppCard card) {
+        Nav.launch(this, card.app);
+    }
+
+    @Override
+    public void onCardLongPressed(AppCard card) {
+        showOptions(card);
+    }
+
+    @Override
+    public void onMoved(List<AppInfo> order) {
+        Prefs.saveOrder(this, order);
+        defaultHints();
+        View f = getCurrentFocus();
+        if (f instanceof AppCard) {
+            heroKey = null;
+            hero(f, ((AppCard) f).app.label, usageLine(((AppCard) f).app));
+        }
+    }
+
+    private void showOptions(AppCard card) {
+        AppInfo a = card.app;
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open", () -> Nav.launch(this, a)));
+        if (!Prefs.sortByUsage(this) && row.items().size() > 1) {
+            o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
+                row.startMove(card);
+                Ui.setHints(hints, "◀ ▶", "Move", "OK", "Place");
+                heroSub.setText(usageLine(a));
+            }));
+        }
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Home", () -> {
+            int i = row.indexOf(card);
+            Prefs.remove(this, a.pkg);
+            refresh();
+            row.focusIndex(i);
+        }));
+        o.add(new OptionsSheet.Option(R.drawable.ic_info, "App info", () -> Nav.appInfo(this, a.pkg)));
+        Drawable art = a.banner != null ? a.newBanner() : null;
+        sheet = new OptionsSheet(this, root, content, a.label, usageLine(a), art, o);
+        sheet.show();
+    }
+
+    // ---------------------------------------------------------------- keys
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (sheet != null && sheet.isShowing()) {
+            if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU) {
+                if (e.getAction() == KeyEvent.ACTION_UP) sheet.dismiss();
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+        if (row.handleKey(e)) return true;
+        if (k == KeyEvent.KEYCODE_MENU) {
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                View f = getCurrentFocus();
+                if (f instanceof AppCard) showOptions((AppCard) f);
+            }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BACK && Launchers.lumenIsHome(this)) {
+            // As the launcher there is nowhere to go back to: return to the start of the row.
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                row.scroll.smoothScrollTo(0, 0);
+                row.focusIndex(0);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+}

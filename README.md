@@ -1,0 +1,64 @@
+# Lumen
+
+A sleek, remote-first launcher for Android TV and Google TV.
+
+- **Home** – a big clock, your most used apps up front, and the focused app's artwork
+  washing softly into the background. Hold OK (or press ☰) on an app for options.
+- **All apps** – every installed app. Add or remove apps from Home, reorder them with
+  ◀ ▶, open app info or uninstall.
+- **Settings** – shortcuts into every area of the device settings (network, display &
+  sound, remotes, apps, power, developer options…) plus Lumen's own options:
+  default launcher, Home order (custom or most used), clock format, usage access and
+  "Rebuild Home".
+
+Plain Java, no third-party libraries, minSdk 28 (Android 9), tested on an NVIDIA
+SHIELD TV Pro (Android 11).
+
+## Build
+
+Needs a JDK 17 and the Android SDK (`platforms;android-34`, `build-tools;34.0.0`).
+No Gradle.
+
+```sh
+./build.sh          # -> build/lumen.apk
+```
+
+`ANDROID_HOME`, `JAVA_HOME`, `BUILD_TOOLS`, `COMPILE_SDK`, `KEYSTORE` and `KS_PASS`
+override the defaults. Without a keystore, a debug key is created in `keystore/`
+(git-ignored). Use the same key for every build, or updates won't install over
+the old version.
+
+## Install
+
+```sh
+adb connect <tv-ip>:5555
+adb install -r build/lumen.apk
+# Optional: let Lumen rank apps by watch time (or allow it in Lumen → Settings → Usage access)
+adb shell appops set io.lumen.tv GET_USAGE_STATS allow
+```
+
+Lumen appears as a normal app on the existing home screen.
+
+## Making Lumen the launcher (and switching back)
+
+Lumen → Settings → **Default launcher**:
+
+- **Use Lumen as Home screen** opens Android's confirmation prompt. Nothing changes
+  until you approve it.
+- **Switch back to …** / **Choose Home app…** opens the system Home-app picker,
+  where the original launcher is still listed.
+
+Android doesn't let an app change the default launcher silently, so every
+switch goes through the system prompt.
+
+Some devices, Google TV ones especially, send the Home button to their stock launcher
+whatever the default is. On those, the only way to use another launcher is to
+disable the stock one over adb. That's reversible:
+
+```sh
+adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx   # Google TV
+adb shell pm disable-user --user 0 com.google.android.tvlauncher          # Android TV
+# undo:
+adb shell pm enable com.google.android.apps.tv.launcherx
+adb shell pm enable com.google.android.tvlauncher
+```
