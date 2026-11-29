@@ -34,7 +34,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
     private int accent = Ui.DEFAULT_ACCENT;
     private ValueAnimator accentAnim;
     private TextClock clock, date;
-    private TextView heroTitle, heroSub;
+    private TextView heroTitle;
     private LinearLayout hints;
     private FavoriteGrid row;
     private ScrollView gridScroll;
@@ -142,30 +142,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         clockCol.addView(date, dlp);
         top.addView(clockCol);
 
-        // Hero, beside the clock: name of whatever is focused, plus how much it's been used.
-        View rule = new View(this);
-        rule.setBackgroundColor(Ui.withAlpha(Ui.TEXT, 0x26));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 1), Ui.dp(this, 64));
-        rlp.leftMargin = Ui.dp(this, 36);
-        rlp.topMargin = Ui.dp(this, 10);
-        top.addView(rule, rlp);
-        LinearLayout heroCol = new LinearLayout(this);
-        heroCol.setOrientation(LinearLayout.VERTICAL);
-        heroTitle = Ui.text(this, 30, Ui.TEXT, Ui.MEDIUM);
-        heroTitle.setSingleLine(true);
-        heroTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        heroCol.addView(heroTitle, Ui.matchWrap());
-        heroSub = Ui.text(this, 15, Ui.TEXT2, Ui.REGULAR);
-        heroSub.setSingleLine(true);
-        heroSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams slp = Ui.matchWrap();
-        slp.topMargin = Ui.dp(this, 6);
-        heroCol.addView(heroSub, slp);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        hlp.leftMargin = Ui.dp(this, 36);
-        hlp.rightMargin = Ui.dp(this, 16);
-        hlp.topMargin = Ui.dp(this, 8);
-        top.addView(heroCol, hlp);
+        top.addView(Ui.spacer(this));
 
         PillButton search = new PillButton(this, R.drawable.ic_search, "Search");
         search.setOnClickListener(v -> Nav.search(this));
@@ -174,13 +151,26 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         PillButton settings = new PillButton(this, R.drawable.ic_settings, "Settings");
         settings.setOnClickListener(v -> Nav.page(this, SettingsActivity.class));
         for (View v : new View[]{search, apps, settings}) {
-            v.setOnFocusChangeListener((x, f) -> { if (f) hero(x, ((PillButton) x).getContentDescription().toString(), pillHint(x)); });
+            v.setOnFocusChangeListener((x, f) -> { if (f) hero(x, ((PillButton) x).getContentDescription().toString()); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
             lp.leftMargin = Ui.dp(this, 10);
             lp.topMargin = Ui.dp(this, 8);
             top.addView(v, lp);
         }
-        content.addView(top, Ui.gutter(this, 0));
+        // The focused app's name, centred across the top of the screen over the bar.
+        FrameLayout bar = new FrameLayout(this);
+        bar.setClipChildren(false);
+        bar.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        heroTitle = Ui.text(this, 30, Ui.TEXT, Ui.MEDIUM);
+        heroTitle.setSingleLine(true);
+        heroTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heroTitle.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
+        // Keep clear of the clock on the left and the buttons on the right.
+        tlp.leftMargin = tlp.rightMargin = Ui.dp(this, 200);
+        bar.addView(heroTitle, tlp);
+        content.addView(bar, Ui.gutter(this, 0));
 
         // Section header with the remote hints on the right.
         LinearLayout header = new LinearLayout(this);
@@ -202,7 +192,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         editCard = new ActionCard(this, R.drawable.ic_add, "Edit apps");
         editCard.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
         editCard.setOnFocusChangeListener((v, f) -> {
-            if (f) hero(v, "Edit Home screen", "Add, remove and reorder your apps");
+            if (f) hero(v, "Edit Home screen");
         });
         row.setTrailing(editCard);
 
@@ -234,12 +224,6 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         t.setIncludeFontPadding(false);
     }
 
-    private String pillHint(View v) {
-        CharSequence d = v.getContentDescription();
-        if ("Search".contentEquals(d)) return "Search for movies, shows and apps";
-        if ("All apps".contentEquals(d)) return AppRepo.all(this).size() + " apps installed · add, remove and reorder";
-        return "Shield settings and launcher options";
-    }
 
     private void applyClockFormat() {
         String f = Prefs.clock24(this) ? "HH:mm" : "h:mm";
@@ -264,20 +248,16 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         if (inRow) row.focusIndex(Math.max(idx, 0));
     }
 
-    private void hero(Object key, String title, String sub) {
+    private void hero(Object key, String title) {
         if (key == heroKey) return;
         heroKey = key;
         heroTitle.setText(title);
-        heroSub.setText(sub);
         heroTitle.setAlpha(0f);
         heroTitle.setTranslationY(Ui.dp(this, 8));
         heroTitle.animate().alpha(1f).translationY(0).setDuration(240).setInterpolator(Ui.EASE).start();
-        heroSub.setAlpha(0f);
-        heroSub.animate().alpha(1f).setDuration(300).setStartDelay(40).start();
     }
 
     private String usageLine(AppInfo a) {
-        if (row.isMoving()) return "Use the arrows to move it · OK to place it";
         int rank = AppRepo.rank(this, a);
         if (rank > 0) {
             String r = rank == 1 ? "Your most used app" : "#" + rank + " most used";
@@ -302,7 +282,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
 
     @Override
     public void onCardFocused(AppCard card) {
-        hero(card, card.app.label, usageLine(card.app));
+        hero(card, card.app.label);
         backdrop.setBitmap(card.app.soft());
         tint(card.app.accent);
     }
@@ -324,7 +304,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         View f = getCurrentFocus();
         if (f instanceof AppCard) {
             heroKey = null;
-            hero(f, ((AppCard) f).app.label, usageLine(((AppCard) f).app));
+            hero(f, ((AppCard) f).app.label);
         }
     }
 
@@ -336,7 +316,6 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
             o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
                 row.startMove(card);
                 Ui.setHints(hints, "◀ ▲ ▼ ▶", "Move", "OK", "Place");
-                heroSub.setText(usageLine(a));
             }));
         }
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Home", () -> {
