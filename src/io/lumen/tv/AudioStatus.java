@@ -19,6 +19,28 @@ final class AudioStatus {
 
     private AudioStatus() {}
 
+    /** Icon for a format from {@link #current()}: Atmos dome, surround, or a single speaker. */
+    static int icon(String f) {
+        if (f == null) return R.drawable.ic_speaker;
+        if (f.contains("Atmos")) return R.drawable.ic_atmos;
+        if (f.contains("5.1") || f.contains("7.1") || f.contains("TrueHD") || f.contains("DTS")
+                || f.startsWith("Dolby") || f.equals("Bitstream")) return R.drawable.ic_surround;
+        return R.drawable.ic_speaker;
+    }
+
+    /** Few-character label to sit next to the icon: "Atmos", "5.1", "DTS", "Stereo"… */
+    static String shortLabel(String f) {
+        if (f == null) return "";
+        if (f.contains("Atmos")) return "Atmos";
+        if (f.contains("TrueHD")) return "TrueHD";
+        if (f.startsWith("DTS")) return f.contains("5.1") ? "DTS 5.1" : f;
+        if (f.contains("7.1")) return "7.1";
+        if (f.contains("5.1")) return "5.1";
+        if (f.startsWith("Dolby Digital Plus")) return "DD+";
+        if (f.startsWith("Dolby Digital")) return "DD";
+        return f;
+    }
+
     static boolean available(Context c) {
         return c.checkSelfPermission(android.Manifest.permission.DUMP) == PackageManager.PERMISSION_GRANTED;
     }

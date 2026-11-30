@@ -110,6 +110,8 @@ public class HomeButtonService extends AccessibilityService {
     }
 
     private final Runnable audioCheck = () -> Bg.run(() -> {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (am == null || !am.isMusicActive()) return;
         String f = AudioStatus.current();
         if (f == null || f.equals(lastAudio)) return;
         lastAudio = f;

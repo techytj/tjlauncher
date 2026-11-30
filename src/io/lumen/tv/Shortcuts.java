@@ -101,9 +101,24 @@ final class Shortcuts {
         return GESTURES[s.gesture] + " " + keyName(s.key) + " → " + (a != null ? a.label : s.pkg);
     }
 
+    /** Media buttons (KeyEvent.isMediaSessionKey is hidden on Android 11 and older). */
+    static boolean isMedia(int key) {
+        switch (key) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_HEADSETHOOK:
+            case KeyEvent.KEYCODE_MEDIA_STOP: case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: case KeyEvent.KEYCODE_MEDIA_REWIND:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_RECORD:
+            case KeyEvent.KEYCODE_MUTE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /** Buttons whose normal press Lumen can replay, so double/long press don't take them over. */
     static boolean replayable(int key) {
-        return KeyEvent.isMediaSessionKey(key);
+        return isMedia(key);
     }
 
     /** Buttons that can't be used: navigation would become unusable. */
@@ -137,7 +152,7 @@ final class Shortcuts {
 
     /** Media keys can always be replayed through the audio service. */
     static boolean replayMedia(Context c, int key) {
-        if (!KeyEvent.isMediaSessionKey(key)) return false;
+        if (!isMedia(key)) return false;
         AudioManager am = c.getSystemService(AudioManager.class);
         long t = SystemClock.uptimeMillis();
         am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0));

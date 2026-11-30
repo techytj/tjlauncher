@@ -104,7 +104,10 @@ final class FavoriteGrid {
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
             if (i % cols != 0) lp.leftMargin = hGap;
-            row.addView(cells.get(i), lp);
+            View cell = cells.get(i);
+            // The trailing tile is shared and may still sit in a previous layout.
+            if (cell.getParent() instanceof ViewGroup) ((ViewGroup) cell.getParent()).removeView(cell);
+            row.addView(cell, lp);
         }
     }
 

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -46,16 +47,57 @@ final class AppInfo {
     private synchronized void load() {
         if (loaded) return;
         PackageManager pm = ctx.getPackageManager();
-        Drawable b = null, i = null;
         try {
-            if (leanback) b = info.loadBanner(pm);
-            i = info.loadIcon(pm);
-        } catch (RuntimeException ignored) {
+            android.content.res.Resources res = pm.getResourcesForApplication(info.applicationInfo);
+            if (leanback) {
+                int id = info.banner != 0 ? info.banner : info.applicationInfo.banner;
+                banner = id != 0 ? fromResource(res, id, BANNER_W, BANNER_H) : null;
+            }
+            // Only cards without a banner show the icon; skip loading it otherwise.
+            if (banner == null) {
+                int id = info.getIconResource();
+                icon = id != 0 ? fromResource(res, id, ICON, ICON) : null;
+                if (icon == null) icon = scaled(info.loadIcon(pm), ICON, ICON);
+            }
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
             // A broken app resource shouldn't take the launcher down.
         }
-        banner = scaled(b, BANNER_W, BANNER_H);
-        icon = scaled(i, ICON, ICON);
         loaded = true;
+    }
+
+    /**
+     * Loads an app's image resource at roughly the size Lumen draws it. Bitmap resources are
+     * decoded straight to a small size (never full resolution, which can be several MB each);
+     * vector and adaptive icons are drawn into a small bitmap.
+     */
+    private BitmapDrawable fromResource(android.content.res.Resources res, int id, int maxW, int maxH) {
+        try {
+            android.util.TypedValue tv = new android.util.TypedValue();
+            res.getValue(id, tv, true);
+            String file = tv.string == null ? "" : tv.string.toString();
+            if (file.endsWith(".png") || file.endsWith(".jpg") || file.endsWith(".webp")) {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeResource(res, id, o);
+                int s = 1;
+                while (o.outWidth / (s * 2) >= maxW && o.outHeight / (s * 2) >= maxH) s *= 2;
+                o = new BitmapFactory.Options();
+                o.inSampleSize = s;
+                o.inScaled = false;
+                Bitmap b = BitmapFactory.decodeResource(res, id, o);
+                if (b == null) return null;
+                if (b.getWidth() > maxW || b.getHeight() > maxH) {
+                    float f = Math.min(maxW / (float) b.getWidth(), maxH / (float) b.getHeight());
+                    Bitmap sc = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * f), Math.round(b.getHeight() * f), true);
+                    if (sc != b) b.recycle();
+                    b = sc;
+                }
+                return new BitmapDrawable(ctx.getResources(), b);
+            }
+            return scaled(res.getDrawable(id, null), maxW, maxH);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** Renders {@code d} into a bitmap no larger than needed, keeping its aspect ratio. */
@@ -84,6 +126,14 @@ final class AppInfo {
 
     Drawable newIcon() {
         load();
+        if (icon == null && banner != null) {
+            // Icon wasn't needed for the card; load it now (e.g. for a list).
+            try {
+                android.content.res.Resources res = ctx.getPackageManager().getResourcesForApplication(info.applicationInfo);
+                int id = info.getIconResource();
+                icon = id != 0 ? fromResource(res, id, ICON, ICON) : null;
+            } catch (Exception ignored) {}
+        }
         return icon == null ? null : new BitmapDrawable(ctx.getResources(), icon.getBitmap());
     }
 

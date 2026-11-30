@@ -207,7 +207,7 @@ public class SettingsActivity extends Activity {
         int rows = Prefs.rows(this).size();
         rowsTile.setDescription(rows == 1 ? "1 row · press to add more" : rows + " rows · rename, reorder or delete");
         if (jellyfinTile != null) {
-            jellyfinTile.setDescription(!Jellyfin.signedIn(this) ? "Show Continue watching and Next up · press to connect"
+            jellyfinTile.setDescription(!Jellyfin.signedIn(this) ? "Show Continue watching · press to connect"
                     : Jellyfin.enabled(this) ? "On · signed in as " + Jellyfin.userName(this) : "Rows hidden · press to show");
         }
         nowTile.setDescription(NowPlayingService.enabled(this) ? "On · shows what's playing, with controls"
@@ -319,31 +319,59 @@ public class SettingsActivity extends Activity {
             }));
             o.add(close());
             sheet("Jellyfin", "Signed in as " + Jellyfin.userName(this) + " on " + Jellyfin.server(this)
-                    + ". Home shows your Continue watching and Next up; OK on one opens it in the Jellyfin app.", o);
+                    + ". Home shows your Continue watching; OK on one opens it in the Jellyfin app.", o);
         } else {
             o.add(opt(R.drawable.ic_add, "Connect", this::connectJellyfin));
             o.add(close());
-            sheet("Jellyfin", "Show your Continue watching and Next up from Jellyfin on Lumen's Home screen. "
+            sheet("Jellyfin", "Show your Continue watching from Jellyfin on Lumen's Home screen. "
                     + "You'll enter your server's address, then approve Lumen with a Quick Connect code — no password needed.", o);
         }
     }
 
+    /** Looks for servers on the network first, so most people never have to type an address. */
     private void connectJellyfin() {
+        Nav.toast(this, "Looking for Jellyfin servers…");
+        Bg.run(() -> {
+            List<String> found = Jellyfin.discover(this);
+            Bg.ui(() -> {
+                String last = Jellyfin.server(this);
+                if (found.isEmpty() && last.isEmpty()) { typeServer(); return; }
+                List<OptionsSheet.Option> o = new ArrayList<>();
+                List<String> addrs = new ArrayList<>();
+                for (String f : found) {
+                    String[] p = f.split("\t", 2);
+                    addrs.add(p[0]);
+                    o.add(opt(R.drawable.ic_jellyfin, p[1] + " · " + p[0].replaceFirst("^https?://", ""), () -> startQuickConnect(p[0])));
+                }
+                if (!last.isEmpty() && !addrs.contains(last)) {
+                    o.add(opt(R.drawable.ic_jellyfin, "Last used · " + last.replaceFirst("^https?://", ""), () -> startQuickConnect(last)));
+                }
+                o.add(opt(R.drawable.ic_tune, "Type an address…", this::typeServer));
+                o.add(close());
+                sheet("Choose your Jellyfin server", found.isEmpty()
+                        ? "No servers answered on this network. Use the last one, or type its address."
+                        : "Found on your network:", o);
+            });
+        });
+    }
+
+    private void typeServer() {
         String last = Jellyfin.server(this);
         Ui.prompt(this, "Jellyfin server address", last.isEmpty() ? "http://" : last,
-                "e.g. http://192.168.1.10:8096", typed -> {
-            String server = Jellyfin.normalise(typed);
-            Nav.toast(this, "Connecting to " + server + "…");
-            Bg.run(() -> {
-                try {
-                    String name = Jellyfin.serverName(this, server);
-                    String[] qc = Jellyfin.quickConnectStart(this, server);
-                    Bg.ui(() -> waitForApproval(server, name, qc[0], qc[1]));
-                } catch (Exception e) {
-                    Bg.ui(() -> Nav.longToast(this, "Couldn't connect: " + e.getMessage()
-                            + ". Check the address, and that Quick Connect is on in Jellyfin's dashboard."));
-                }
-            });
+                "e.g. http://192.168.1.10:8096", typed -> startQuickConnect(Jellyfin.normalise(typed)));
+    }
+
+    private void startQuickConnect(String server) {
+        Nav.toast(this, "Connecting to " + server.replaceFirst("^https?://", "") + "…");
+        Bg.run(() -> {
+            try {
+                String name = Jellyfin.serverName(this, server);
+                String[] qc = Jellyfin.quickConnectStart(this, server);
+                Bg.ui(() -> waitForApproval(server, name, qc[0], qc[1]));
+            } catch (Exception e) {
+                Bg.ui(() -> Nav.longToast(this, "Couldn't connect: " + e.getMessage()
+                        + ". Check the address, and that Quick Connect is on in Jellyfin's dashboard."));
+            }
         });
     }
 
@@ -352,9 +380,10 @@ public class SettingsActivity extends Activity {
     private void waitForApproval(String server, String name, String secret, String code) {
         List<OptionsSheet.Option> o = new ArrayList<>();
         o.add(opt(R.drawable.ic_remove, "Cancel", () -> Bg.MAIN.removeCallbacks(qcPoll)));
-        sheet("Approve Lumen in Jellyfin", "On your phone or computer, open Jellyfin (" + name + "), go to your "
-                + "profile → Quick Connect, and enter this code:\n\n" + code.replaceAll("(\\d{3})(?=\\d)", "$1 ")
-                + "\n\nThis panel closes by itself once you've approved it.", o);
+        // The code is the title, so it's big and easy to read from the couch.
+        sheet(code.replaceAll("(\\d{3})(?=\\d)", "$1 "), "Enter this Quick Connect code in Jellyfin (" + name
+                + ") on your phone or computer: your profile → Quick Connect.\n\nThis panel closes by itself once "
+                + "you've approved it.", o);
         final long until = System.currentTimeMillis() + 5 * 60_000;
         qcPoll = new Runnable() {
             @Override public void run() {

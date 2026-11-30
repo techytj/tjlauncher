@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A tiny Jellyfin client: sign in with Quick Connect, read "Continue watching" and "Next up",
+ * A tiny Jellyfin client: sign in with Quick Connect, read "Continue watching",
  * fetch small thumbnails, and open an item in the Jellyfin app. Plain HttpURLConnection, no
  * libraries. All network calls must run off the UI thread (see {@link Bg}).
  */
@@ -40,7 +40,6 @@ final class Jellyfin {
 
     static final class Lists {
         final List<Item> resume = new ArrayList<>();
-        final List<Item> nextUp = new ArrayList<>();
     }
 
     private Jellyfin() {}
@@ -120,6 +119,56 @@ final class Jellyfin {
         return b.toByteArray();
     }
 
+    // ---------------------------------------------------------------- discovery
+
+    /**
+     * Finds Jellyfin servers on the local network (Jellyfin answers a UDP broadcast on port 7359).
+     * Returns working addresses with their names, as "address\tname". Takes about two seconds.
+     */
+    static List<String> discover(Context c) {
+        List<String> out = new ArrayList<>();
+        try (java.net.DatagramSocket sock = new java.net.DatagramSocket()) {
+            sock.setBroadcast(true);
+            sock.setSoTimeout(1500);
+            byte[] msg = "Who is JellyfinServer?".getBytes(StandardCharsets.UTF_8);
+            sock.send(new java.net.DatagramPacket(msg, msg.length,
+                    java.net.InetAddress.getByName("255.255.255.255"), 7359));
+            byte[] buf = new byte[2048];
+            long until = System.currentTimeMillis() + 1800;
+            while (System.currentTimeMillis() < until) {
+                java.net.DatagramPacket p = new java.net.DatagramPacket(buf, buf.length);
+                try { sock.receive(p); } catch (java.net.SocketTimeoutException e) { break; }
+                try {
+                    JSONObject o = new JSONObject(new String(p.getData(), 0, p.getLength(), StandardCharsets.UTF_8));
+                    String addr = normalise(o.optString("Address"));
+                    String name = o.optString("Name", "Jellyfin");
+                    // The advertised address can be a container-internal one; try it, then the sender's IP.
+                    List<String> tries = new ArrayList<>();
+                    tries.add(addr);
+                    try {
+                        URL u = new URL(addr);
+                        int port = u.getPort() > 0 ? u.getPort() : 8096;
+                        tries.add(u.getProtocol() + "://" + p.getAddress().getHostAddress() + ":" + port);
+                    } catch (Exception ignored) {}
+                    for (String t : tries) {
+                        if (t.isEmpty() || contains(out, t)) continue;
+                        try { serverName(c, t); out.add(t + "\t" + name); break; } catch (IOException ignored) {}
+                    }
+                } catch (org.json.JSONException ignored) {
+                    // Not a Jellyfin reply.
+                }
+            }
+        } catch (IOException ignored) {
+            // No network or broadcasts blocked: the user can type the address.
+        }
+        return out;
+    }
+
+    private static boolean contains(List<String> l, String addr) {
+        for (String s : l) if (s.startsWith(addr + "\t")) return true;
+        return false;
+    }
+
     // ---------------------------------------------------------------- quick connect
 
     /** Checks the address answers as a Jellyfin server; returns its name. */
@@ -177,8 +226,6 @@ final class Jellyfin {
                     + "&MediaTypes=Video" + FIELDS, null, t);
         }
         parse(c, resume, out.resume);
-        parse(c, http(c, "GET", s + "/Shows/NextUp?userId=" + u + "&Limit=" + limit
-                + "&EnableResumable=false" + FIELDS, null, t), out.nextUp);
         return out;
     }
 

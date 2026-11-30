@@ -33,7 +33,7 @@ import java.util.List;
 
 /**
  * The Home screen: clock and status at the top, then (when available) what's playing, Jellyfin's
- * "Continue watching" / "Next up", and the user's rows of apps, all scrolling vertically.
+ * "Continue watching", and the user's rows of apps, all scrolling vertically.
  *
  * Everything that costs anything (Jellyfin, media sessions, network and audio status) runs only
  * while Home is visible, and is dropped when an app takes over the screen.
@@ -197,9 +197,21 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams dlp = Ui.wrap();
         dlp.topMargin = Ui.dp(this, 6);
         clockCol.addView(date, dlp);
-        clockCol.addView(statusLine(), statusLp());
         top.addView(clockCol);
         top.addView(Ui.spacer(this));
+        // Buttons on the right with the network and sound status under them.
+        LinearLayout rightCol = new LinearLayout(this);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        rightCol.setGravity(Gravity.END);
+        rightCol.setClipChildren(false);
+        LinearLayout pillRow = new LinearLayout(this);
+        pillRow.setClipChildren(false);
+        rightCol.addView(pillRow, Ui.wrap());
+        LinearLayout.LayoutParams stl = statusLp();
+        stl.gravity = Gravity.END;
+        stl.topMargin = Ui.dp(this, 12);
+        rightCol.addView(statusLine(), stl);
+        top.addView(rightCol, Ui.wrap());
 
         PillButton search = new PillButton(this, R.drawable.ic_search, "Search");
         search.setOnClickListener(v -> Nav.search(this));
@@ -225,7 +237,7 @@ public class HomeActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
             lp.leftMargin = Ui.dp(this, 10);
             lp.topMargin = Ui.dp(this, 8);
-            top.addView(v, lp);
+            pillRow.addView(v, lp);
         }
         FrameLayout bar = new FrameLayout(this);
         bar.setClipChildren(false);
@@ -292,20 +304,18 @@ public class HomeActivity extends Activity {
 
     private View statusLine() {
         LinearLayout s = new LinearLayout(this);
-        s.setGravity(Gravity.CENTER_VERTICAL);
-        netIcon = new ImageView(this);
-        s.addView(netIcon, new LinearLayout.LayoutParams(Ui.dp(this, 15), Ui.dp(this, 15)));
-        netLabel = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR);
-        LinearLayout.LayoutParams nl = Ui.wrap();
-        nl.leftMargin = Ui.dp(this, 6);
-        s.addView(netLabel, nl);
-        audioLabel = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR);
+        s.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        // Sound: an icon for the output mode with a short label ("Atmos", "5.1", "Stereo").
+        audioLabel = Ui.text(this, 13, Ui.TEXT2, Ui.MEDIUM);
         audioLabel.setCompoundDrawablePadding(Ui.dp(this, 6));
-        audioLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(R.drawable.ic_volume, 15, Ui.TEXT3), null, null, null);
         audioLabel.setVisibility(View.GONE);
         LinearLayout.LayoutParams al = Ui.wrap();
-        al.leftMargin = Ui.dp(this, 16);
+        al.rightMargin = Ui.dp(this, 16);
         s.addView(audioLabel, al);
+        // Network: just an icon, green when connected, amber without internet, red when offline.
+        netIcon = new ImageView(this);
+        s.addView(netIcon, new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)));
+        netLabel = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR); // kept for the description only
         return s;
     }
 
@@ -355,7 +365,7 @@ public class HomeActivity extends Activity {
 
     /**
      * Rebuilds the scrolling sections if anything changed (or {@code force}). Order: Now playing,
-     * Continue watching, Next up, then each app row.
+     * Continue watching, then each app row.
      */
     private void refresh(boolean force) {
         List<Prefs.Row> rows = Prefs.rows(this);
@@ -369,10 +379,13 @@ public class HomeActivity extends Activity {
         }
         if (!changed) return;
         String[] focus = focusKey();
+        boolean atTop = scroll.getScrollY() == 0;
         rebuild(rows);
         repoVersion = AppRepo.version();
         if (restoreKey != null) { focus = new String[]{restoreKey, String.valueOf(restoreIdx)}; restoreKey = null; }
         restoreFocus(focus);
+        // New sections (e.g. Jellyfin arriving) shouldn't push the page down under the user.
+        if (atTop) scroll.post(() -> scroll.scrollTo(0, 0));
     }
 
     private void rebuild(List<Prefs.Row> rows) {
@@ -387,7 +400,6 @@ public class HomeActivity extends Activity {
 
         if (jf != null && Jellyfin.enabled(this) && Jellyfin.appInstalled(this)) {
             addMediaRow("Continue watching", jf.resume, "resume");
-            addMediaRow("Next up", jf.nextUp, "next");
         }
 
         for (int r = 0; r < rows.size(); r++) {
@@ -666,10 +678,10 @@ public class HomeActivity extends Activity {
     private void showNetwork() {
         Network n = cm == null ? null : cm.getActiveNetwork();
         NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-        int icon, color = Ui.TEXT3;
+        int icon, color = 0xFF66BB6A;   // green: connected
         String label;
         if (caps == null) {
-            icon = R.drawable.ic_wifi_off; label = "Offline"; color = 0xFFFF8A80;
+            icon = R.drawable.ic_wifi_off; label = "Offline"; color = 0xFFEF5350;   // red
         } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
             icon = R.drawable.ic_ethernet; label = "Ethernet";
         } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
@@ -681,21 +693,31 @@ public class HomeActivity extends Activity {
         }
         if (caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
             label += " · no internet";
-            color = 0xFFFFCC80;
+            color = 0xFFFFB74D;   // amber
         }
         netIcon.setImageDrawable(Ui.tinted(this, icon, color));
+        netIcon.setContentDescription(label);
         netLabel.setText(label);
-        netLabel.setTextColor(color);
     }
 
     private final Runnable audioPoll = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
             if (!AudioStatus.available(HomeActivity.this)) { audioLabel.setVisibility(View.GONE); return; }
+            // TV boxes keep HDMI audio open while idle, so only show a format while something plays.
+            android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+            if (am == null || !am.isMusicActive()) {
+                audioLabel.setVisibility(View.GONE);
+                Bg.MAIN.postDelayed(this, AUDIO_POLL_MS);
+                return;
+            }
             Bg.run(() -> {
                 String f = AudioStatus.current();
                 Bg.ui(() -> {
-                    audioLabel.setText(f);
+                    audioLabel.setText(AudioStatus.shortLabel(f));
+                    audioLabel.setContentDescription(f);
+                    audioLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                            sized(AudioStatus.icon(f), 20, Ui.TEXT2), null, null, null);
                     audioLabel.setVisibility(f == null ? View.GONE : View.VISIBLE);
                 });
             });

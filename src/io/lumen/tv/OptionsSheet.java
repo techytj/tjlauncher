@@ -74,7 +74,10 @@ final class OptionsSheet {
             int w = width - 2 * p;
             panel.addView(iv, new LinearLayout.LayoutParams(w, w * 9 / 16));
         }
-        TextView t = Ui.text(a, title, 24, Ui.TEXT, Ui.MEDIUM);
+        // A title that is just a code (e.g. Quick Connect) is shown extra large.
+        boolean code = title.matches("[0-9 ]{4,12}");
+        TextView t = Ui.text(a, title, code ? 48 : 24, Ui.TEXT, Ui.MEDIUM);
+        if (code) t.setLetterSpacing(0.08f);
         LinearLayout.LayoutParams tlp = Ui.matchWrap();
         tlp.topMargin = Ui.dp(a, art != null ? 22 : 0);
         panel.addView(t, tlp);
