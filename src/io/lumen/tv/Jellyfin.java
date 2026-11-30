@@ -326,6 +326,23 @@ final class Jellyfin {
         return BitmapFactory.decodeByteArray(data, 0, data.length, o);
     }
 
+    // ---------------------------------------------------------------- changes
+
+    /** Takes an item off Continue watching by clearing its saved position (watched state unchanged). */
+    static void removeFromResume(Context c, String itemId) throws IOException {
+        try {
+            http(c, "POST", server(c) + "/UserItems/" + itemId + "/UserData?userId=" + userId(c),
+                    new JSONObject().put("PlaybackPositionTicks", 0).toString(), token(c));
+        } catch (org.json.JSONException e) {
+            throw new IOException(e.getMessage());
+        }
+    }
+
+    /** Marks an item as watched (which also takes it off Continue watching). */
+    static void markWatched(Context c, String itemId) throws IOException {
+        http(c, "POST", server(c) + "/UserPlayedItems/" + itemId + "?userId=" + userId(c), null, token(c));
+    }
+
     // ---------------------------------------------------------------- open
 
     static boolean appInstalled(Context c) {

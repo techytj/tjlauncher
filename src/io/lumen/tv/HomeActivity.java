@@ -674,10 +674,14 @@ public class HomeActivity extends Activity {
                 String sub = it.subtitle;
                 if (it.remainingMs > 60_000 && it.progress > 0.01) sub = (sub.isEmpty() ? "" : sub + " · ") + Ui.duration(it.remainingMs) + " left";
                 hero(v, it.title, sub.isEmpty() ? null : sub);
-                Ui.setHints(hints, "OK", "Open in Jellyfin");
+                Ui.setHints(hints, "OK", "Open in Jellyfin", "HOLD OK", "Options");
             });
             m.setOnClickListener(v -> {
                 if (!Nav.start(this, Jellyfin.openIntent(it.id))) Nav.toast(this, "Couldn't open Jellyfin");
+            });
+            m.setOnLongClickListener(v -> {
+                showMediaOptions(m);
+                return true;
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
             if (i > 0) lp.leftMargin = hGap;
@@ -694,6 +698,50 @@ public class HomeActivity extends Activity {
             }
         }
         sections.addView(row, Ui.wrap());
+    }
+
+    /** Hold OK on a Continue watching item: open it, remove it from the row, or mark it watched. */
+    private void showMediaOptions(MediaCard m) {
+        Jellyfin.Item it = m.item;
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open in Jellyfin", () -> {
+            if (!Nav.start(this, Jellyfin.openIntent(it.id))) Nav.toast(this, "Couldn't open Jellyfin");
+        }));
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Continue watching", () ->
+                changeMedia(m, true, "Removed from Continue watching")));
+        o.add(new OptionsSheet.Option(R.drawable.ic_star, "Mark as watched", () ->
+                changeMedia(m, false, "Marked as watched")));
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Cancel", () -> {}));
+        String sub = it.subtitle == null || it.subtitle.isEmpty() ? "" : it.subtitle;
+        if (it.remainingMs > 60_000) sub = (sub.isEmpty() ? "" : sub + " · ") + Ui.duration(it.remainingMs) + " left";
+        sheet = new OptionsSheet(this, root, content, it.title,
+                sub + (sub.isEmpty() ? "" : "\n\n") + "Removing it only clears where you stopped; it stays in your library.",
+                m.imageDrawable(), o);
+        sheet.show();
+    }
+
+    private void changeMedia(MediaCard m, boolean remove, String done) {
+        String id = m.item.id;
+        int idx = mediaCards.indexOf(m);
+        Bg.run(() -> {
+            try {
+                if (remove) Jellyfin.removeFromResume(this, id); else Jellyfin.markWatched(this, id);
+            } catch (Exception e) {
+                Bg.ui(() -> Nav.toast(this, "Couldn't reach Jellyfin: " + e.getMessage()));
+                return;
+            }
+            Bg.ui(() -> {
+                if (isDestroyed()) return;
+                Nav.toast(this, done);
+                if (jf != null) {
+                    for (int i = jf.resume.size() - 1; i >= 0; i--) if (jf.resume.get(i).id.equals(id)) jf.resume.remove(i);
+                }
+                refresh(true);
+                // Keep focus where it was: the next item, or the start of the apps if the row is gone.
+                if (!mediaCards.isEmpty()) mediaCards.get(Math.min(Math.max(idx, 0), mediaCards.size() - 1)).requestFocus();
+                else if (!grids.isEmpty() && grids.get(0).cell(0) != null) grids.get(0).cell(0).requestFocus();
+            });
+        });
     }
 
     // ---------------------------------------------------------------- status: network + audio
@@ -943,6 +991,7 @@ public class HomeActivity extends Activity {
                 for (int i = 0; i < grids.size(); i++) {
                     if (f instanceof AppCard && grids.get(i).indexOf(f) >= 0) showOptions((AppCard) f, i);
                 }
+                if (f instanceof MediaCard) showMediaOptions((MediaCard) f);
             }
             return true;
         }

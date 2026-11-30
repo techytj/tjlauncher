@@ -64,6 +64,12 @@ final class MediaCard extends FrameLayout {
         addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
+    /** A copy of the thumbnail for the options panel, or null if it hasn't loaded. */
+    android.graphics.drawable.Drawable imageDrawable() {
+        android.graphics.drawable.Drawable d = image.getDrawable();
+        return d == null ? null : d.getConstantState().newDrawable().mutate();
+    }
+
     void setImage(Bitmap b) {
         image.setImageBitmap(b);
         fallback.setVisibility(b == null ? VISIBLE : INVISIBLE);
