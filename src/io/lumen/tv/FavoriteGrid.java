@@ -119,6 +119,12 @@ final class FavoriteGrid {
         return v != null && (v == trailing || indexOf(v) >= 0);
     }
 
+    /** The tile at {@code i} (or the trailing tile past the end), or null if empty. */
+    View cell(int i) {
+        List<View> cells = cells();
+        return cells.isEmpty() ? null : cells.get(Math.max(0, Math.min(i, cells.size() - 1)));
+    }
+
     /** Focuses the tile at {@code i}, clamped; falls through to the trailing tile. */
     boolean focusIndex(int i) {
         List<View> cells = cells();

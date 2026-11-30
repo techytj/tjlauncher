@@ -87,12 +87,25 @@ final class OptionsSheet {
         }
         View gap = new View(a);
         panel.addView(gap, new LinearLayout.LayoutParams(1, Ui.dp(a, 20)));
+        // Long lists (e.g. an app picker) scroll; short ones sit centred as before.
+        boolean long_ = options.size() > 7;
+        LinearLayout list = long_ ? new LinearLayout(a) : panel;
+        if (long_) list.setOrientation(LinearLayout.VERTICAL);
         for (Option o : options) {
             View row = row(o);
             if (firstRow == null) firstRow = row;
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 50));
             rlp.topMargin = Ui.dp(a, 4);
-            panel.addView(row, rlp);
+            list.addView(row, rlp);
+        }
+        if (long_) {
+            panel.setGravity(Gravity.TOP);
+            android.widget.ScrollView sv = new android.widget.ScrollView(a);
+            sv.setVerticalScrollBarEnabled(false);
+            sv.setVerticalFadingEdgeEnabled(true);
+            sv.setFadingEdgeLength(Ui.dp(a, 24));
+            sv.addView(list);
+            panel.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         }
     }
 

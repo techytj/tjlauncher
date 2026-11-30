@@ -25,6 +25,9 @@ public class SettingsActivity extends Activity {
     private ScrollView scroll;
     private OptionsSheet sheet;
     private SettingTile launcherTile, sortTile, clockTile, usageTile;
+    private SettingTile rowsTile, jellyfinTile, nowTile, audioTile, keysTile, startTile;
+    /** True while waiting for the user to press the remote button for a new shortcut. */
+    private boolean capturing;
     private int tileW, tileH, gap;
 
     @Override
@@ -128,13 +131,37 @@ public class SettingsActivity extends Activity {
         });
         lumen.add(usageTile);
         SettingTile rebuild = new SettingTile(this, R.drawable.ic_refresh, "Rebuild Home",
-                "Reset the Home row to your most used apps", tileH, false);
+                "Reset Home to your most used apps", tileH, false);
         rebuild.setOnClickListener(v -> confirmRebuild());
+        lumen.add(1, rowsTile = new SettingTile(this, R.drawable.ic_rows, "Home rows", "", tileH, false));
+        rowsTile.setOnClickListener(v -> showRows());
         lumen.add(rebuild);
+
+        // Extras: each one explains itself and how to switch it on.
+        List<View> extras = new ArrayList<>();
+        if (Jellyfin.appInstalled(this)) {
+            jellyfinTile = new SettingTile(this, R.drawable.ic_jellyfin, "Jellyfin", "", tileH, false);
+            jellyfinTile.setOnClickListener(v -> showJellyfin());
+            extras.add(jellyfinTile);
+        }
+        nowTile = new SettingTile(this, R.drawable.ic_music, "Now playing", "", tileH, false);
+        nowTile.setOnClickListener(v -> showNowPlaying());
+        extras.add(nowTile);
+        audioTile = new SettingTile(this, R.drawable.ic_volume, "Audio format", "", tileH, false);
+        audioTile.setOnClickListener(v -> showAudio());
+        extras.add(audioTile);
+        keysTile = new SettingTile(this, R.drawable.ic_remote, "Remote shortcuts", "", tileH, false);
+        keysTile.setOnClickListener(v -> showShortcuts());
+        extras.add(keysTile);
+        startTile = new SettingTile(this, R.drawable.ic_rocket, "Start-up app", "", tileH, false);
+        startTile.setOnClickListener(v -> showStartup());
+        extras.add(startTile);
 
         // Lumen's own options first, then the device's.
         col.addView(Ui.label(this, "Lumen"), Ui.gutter(this, 30));
         col.addView(Ui.grid(this, lumen, COLS, tileW, gap, gap), Ui.gutter(this, 18));
+        col.addView(Ui.label(this, "Extras"), Ui.gutter(this, 34));
+        col.addView(Ui.grid(this, extras, COLS, tileW, gap, gap), Ui.gutter(this, 18));
         if (!device.isEmpty()) {
             col.addView(Ui.label(this, "Device"), Ui.gutter(this, 34));
             col.addView(Ui.grid(this, device, COLS, tileW, gap, gap), Ui.gutter(this, 18));
@@ -177,6 +204,310 @@ public class SettingsActivity extends Activity {
         clockTile.setDescription(Prefs.clock24(this) ? "24-hour" : "12-hour");
         usageTile.setDescription(Usage.granted(this) ? "On · apps are ranked by watch time"
                 : "Off · press to allow, so Lumen can rank apps");
+        int rows = Prefs.rows(this).size();
+        rowsTile.setDescription(rows == 1 ? "1 row · press to add more" : rows + " rows · rename, reorder or delete");
+        if (jellyfinTile != null) {
+            jellyfinTile.setDescription(!Jellyfin.signedIn(this) ? "Show Continue watching and Next up · press to connect"
+                    : Jellyfin.enabled(this) ? "On · signed in as " + Jellyfin.userName(this) : "Rows hidden · press to show");
+        }
+        nowTile.setDescription(NowPlayingService.enabled(this) ? "On · shows what's playing, with controls"
+                : "Off · press to set up");
+        audioTile.setDescription(AudioStatus.available(this) ? "On · shows what goes to your receiver"
+                : "Off · press to set up");
+        int n = Shortcuts.all(this).size();
+        keysTile.setDescription(n == 0 ? "Open apps with a remote button" : n + (n == 1 ? " shortcut" : " shortcuts")
+                + (HomeButtonService.enabled(this) ? "" : " · on Lumen's Home only"));
+        String sp = Prefs.startupPkg(this);
+        AppInfo sa = sp.isEmpty() ? null : AppRepo.find(this, sp);
+        startTile.setDescription(sa == null ? "None · open an app when the TV starts"
+                : sa.label + (Prefs.startupOnBoot(this) && Prefs.startupOnWake(this) ? " · on start-up and wake"
+                : Prefs.startupOnWake(this) ? " · when the TV wakes" : " · when the TV starts"));
+    }
+
+    // ---------------------------------------------------------------- shared bits
+
+    private void sheet(String title, String sub, List<OptionsSheet.Option> o) {
+        sheet = new OptionsSheet(this, root, scroll, title, sub, null, o);
+        sheet.show();
+    }
+
+    private static OptionsSheet.Option opt(int icon, String title, Runnable r) {
+        return new OptionsSheet.Option(icon, title, r);
+    }
+
+    private OptionsSheet.Option close() {
+        return opt(R.drawable.ic_remove, "Close", () -> {});
+    }
+
+    /** Picks an app from everything installed; {@code none} adds a "None" choice at the top. */
+    private void pickApp(String title, String none, java.util.function.Consumer<String> done) {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        if (none != null) o.add(opt(R.drawable.ic_remove, none, () -> done.accept("")));
+        for (AppInfo a : AppRepo.all(this)) o.add(opt(R.drawable.ic_open, a.label, () -> done.accept(a.pkg)));
+        sheet(title, null, o);
+    }
+
+    /** Where to switch Lumen's accessibility service on, since TVs often have no direct link. */
+    private void explainAccessibility(String why) {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(R.drawable.ic_tune, "Open Settings", () -> {
+            if (!HomeButtonService.openSettings(this)) Nav.startAny(this, Nav.action(Settings.ACTION_SETTINGS));
+            Nav.longToast(this, "Device Preferences → Accessibility → “" + getString(R.string.home_override_label) + "”");
+        }));
+        o.add(close());
+        sheet("Lumen remote & Home button", why + "\n\nIn Settings, choose Device Preferences → Accessibility → “"
+                + getString(R.string.home_override_label) + "” and turn it on. Android warns that it can observe your "
+                + "actions; Lumen only sees remote buttons and which app is in front, never what's on screen."
+                + "\n\nFrom a computer instead:\n" + "adb shell settings put secure enabled_accessibility_services "
+                + HomeButtonService.component(this).flattenToString(), o);
+    }
+
+    // ---------------------------------------------------------------- home rows
+
+    private void showRows() {
+        List<Prefs.Row> rows = Prefs.rows(this);
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            final int idx = i;
+            Prefs.Row r = rows.get(i);
+            o.add(opt(R.drawable.ic_rows, r.name + "  (" + r.pkgs.size() + ")", () -> showRow(idx)));
+        }
+        o.add(opt(R.drawable.ic_add, "New row…", () -> Ui.prompt(this, "Name the new row", "", "e.g. Music, Kids, Games", name -> {
+            Prefs.addRow(this, name);
+            updateLumenTiles();
+            Nav.toast(this, "Added “" + name + "”. Move apps into it with Hold OK on Home.");
+        })));
+        o.add(close());
+        sheet("Home rows", "Group your apps into rows on Home, like Streaming, Music or Games. Choose a row to "
+                + "rename, move or delete it. To put an app in a row, hold OK on it on Home → Move to another row.", o);
+    }
+
+    private void showRow(int i) {
+        List<Prefs.Row> rows = Prefs.rows(this);
+        Prefs.Row r = rows.get(i);
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(R.drawable.ic_tune, "Rename", () -> Ui.prompt(this, "Rename row", r.name, "", name -> {
+            Prefs.renameRow(this, i, name);
+            showRows();
+        })));
+        if (i > 0) o.add(opt(R.drawable.ic_move, "Move up", () -> { Prefs.moveRow(this, i, -1); showRows(); }));
+        if (i < rows.size() - 1) o.add(opt(R.drawable.ic_move, "Move down", () -> { Prefs.moveRow(this, i, 1); showRows(); }));
+        if (rows.size() > 1) o.add(opt(R.drawable.ic_delete, "Delete row", () -> {
+            Prefs.deleteRow(this, i);
+            updateLumenTiles();
+            Nav.toast(this, "Deleted “" + r.name + "”. Its apps moved to “" + Prefs.rows(this).get(0).name + "”.");
+        }));
+        o.add(opt(R.drawable.ic_remove, "Back", this::showRows));
+        sheet(r.name, r.pkgs.size() + (r.pkgs.size() == 1 ? " app" : " apps")
+                + (rows.size() > 1 ? ". Deleting a row moves its apps to the first row; nothing is uninstalled." : ""), o);
+    }
+
+    // ---------------------------------------------------------------- jellyfin
+
+    private void showJellyfin() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        if (Jellyfin.signedIn(this)) {
+            boolean on = Jellyfin.enabled(this);
+            o.add(opt(on ? R.drawable.ic_remove : R.drawable.ic_add, on ? "Hide rows on Home" : "Show rows on Home", () -> {
+                Jellyfin.setRowsShown(this, !on);
+                updateLumenTiles();
+            }));
+            o.add(opt(R.drawable.ic_refresh, "Connect to a different server", this::connectJellyfin));
+            o.add(opt(R.drawable.ic_delete, "Sign out", () -> {
+                Jellyfin.signOut(this);
+                updateLumenTiles();
+            }));
+            o.add(close());
+            sheet("Jellyfin", "Signed in as " + Jellyfin.userName(this) + " on " + Jellyfin.server(this)
+                    + ". Home shows your Continue watching and Next up; OK on one opens it in the Jellyfin app.", o);
+        } else {
+            o.add(opt(R.drawable.ic_add, "Connect", this::connectJellyfin));
+            o.add(close());
+            sheet("Jellyfin", "Show your Continue watching and Next up from Jellyfin on Lumen's Home screen. "
+                    + "You'll enter your server's address, then approve Lumen with a Quick Connect code — no password needed.", o);
+        }
+    }
+
+    private void connectJellyfin() {
+        String last = Jellyfin.server(this);
+        Ui.prompt(this, "Jellyfin server address", last.isEmpty() ? "http://" : last,
+                "e.g. http://192.168.1.10:8096", typed -> {
+            String server = Jellyfin.normalise(typed);
+            Nav.toast(this, "Connecting to " + server + "…");
+            Bg.run(() -> {
+                try {
+                    String name = Jellyfin.serverName(this, server);
+                    String[] qc = Jellyfin.quickConnectStart(this, server);
+                    Bg.ui(() -> waitForApproval(server, name, qc[0], qc[1]));
+                } catch (Exception e) {
+                    Bg.ui(() -> Nav.longToast(this, "Couldn't connect: " + e.getMessage()
+                            + ". Check the address, and that Quick Connect is on in Jellyfin's dashboard."));
+                }
+            });
+        });
+    }
+
+    private Runnable qcPoll;
+
+    private void waitForApproval(String server, String name, String secret, String code) {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(R.drawable.ic_remove, "Cancel", () -> Bg.MAIN.removeCallbacks(qcPoll)));
+        sheet("Approve Lumen in Jellyfin", "On your phone or computer, open Jellyfin (" + name + "), go to your "
+                + "profile → Quick Connect, and enter this code:\n\n" + code.replaceAll("(\\d{3})(?=\\d)", "$1 ")
+                + "\n\nThis panel closes by itself once you've approved it.", o);
+        final long until = System.currentTimeMillis() + 5 * 60_000;
+        qcPoll = new Runnable() {
+            @Override public void run() {
+                if (System.currentTimeMillis() > until || sheet == null || !sheet.isShowing()) return;
+                Bg.run(() -> {
+                    boolean ok;
+                    try { ok = Jellyfin.quickConnectPoll(SettingsActivity.this, server, secret); } catch (Exception e) { ok = false; }
+                    boolean done = ok;
+                    Bg.ui(() -> {
+                        if (done) {
+                            if (sheet != null) sheet.dismiss();
+                            updateLumenTiles();
+                            Nav.longToast(SettingsActivity.this, "Connected to Jellyfin as " + Jellyfin.userName(SettingsActivity.this));
+                        } else {
+                            Bg.MAIN.postDelayed(qcPoll, 3000);
+                        }
+                    });
+                });
+            }
+        };
+        Bg.MAIN.postDelayed(qcPoll, 3000);
+    }
+
+    // ---------------------------------------------------------------- now playing / audio
+
+    private void showNowPlaying() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(close());
+        if (NowPlayingService.enabled(this)) {
+            sheet("Now playing", "On. When music or a video is playing in another app, Home shows it at the top "
+                    + "with play/pause, next, and a button to go back to the app.", o);
+        } else {
+            sheet("Now playing", "Shows what's playing in other apps (like music in the background) at the top of "
+                    + "Home, with controls. Android only lets an app see that with “notification access”, and TVs have no "
+                    + "screen to grant it, so it's a one-time command from a computer:\n\n"
+                    + "adb shell cmd notification allow_listener " + NowPlayingService.component(this).flattenToString()
+                    + "\n\nTo turn it off again: the same with disallow_listener.", o);
+        }
+    }
+
+    private void showAudio() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        if (AudioStatus.available(this)) {
+            boolean pop = Prefs.showAudioPopup(this);
+            o.add(opt(pop ? R.drawable.ic_remove : R.drawable.ic_add,
+                    pop ? "Don't show it when playback starts" : "Also show it when playback starts", () -> {
+                if (!pop && !HomeButtonService.enabled(this)) {
+                    Prefs.setShowAudioPopup(this, true);
+                    explainAccessibility("To show the audio format over other apps when playback starts, Lumen's "
+                            + "accessibility service needs to be on.");
+                    return;
+                }
+                Prefs.setShowAudioPopup(this, !pop);
+                Nav.toast(this, pop ? "Off" : "On: you'll see the format a few seconds after playback starts");
+            }));
+            o.add(close());
+            Bg.run(() -> {
+                String now = AudioStatus.current();
+                Bg.ui(() -> sheet("Audio format", "On. Home shows what your TV box is sending to your TV or receiver, "
+                        + "e.g. Dolby Atmos, Dolby Digital 5.1 or Stereo.\n\nRight now: "
+                        + (now == null ? "nothing playing" : now), o));
+            });
+        } else {
+            o.add(close());
+            sheet("Audio format", "Shows what your TV box is sending to your TV or receiver — Dolby Atmos, Dolby "
+                    + "Digital 5.1, PCM 5.1 or Stereo — on Home, and optionally for a moment when playback starts. "
+                    + "Android has no setting for this; it's a one-time command from a computer:\n\n" + AudioStatus.GRANT, o);
+        }
+    }
+
+    // ---------------------------------------------------------------- remote shortcuts
+
+    private void showShortcuts() {
+        List<Shortcuts.Shortcut> all = Shortcuts.all(this);
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(R.drawable.ic_add, "Add a shortcut", this::captureKey));
+        for (int i = 0; i < all.size(); i++) {
+            final int idx = i;
+            o.add(opt(R.drawable.ic_delete, "Remove: " + Shortcuts.describe(this, all.get(i)), () -> {
+                Shortcuts.remove(this, idx);
+                updateLumenTiles();
+                showShortcuts();
+            }));
+        }
+        if (!HomeButtonService.enabled(this)) {
+            o.add(opt(R.drawable.ic_tune, "Make them work in every app", () -> explainAccessibility(
+                    "Remote shortcuts work on Lumen's Home screen already. To use them inside other apps too, "
+                            + "Lumen's accessibility service needs to be on.")));
+        }
+        o.add(close());
+        sheet("Remote shortcuts", "Open an app with a press, double press or long press of a remote button. "
+                + "Double and long presses keep the button's normal job for media keys; on other buttons, the shortcut "
+                + "takes the button over.", o);
+    }
+
+    private void captureKey() {
+        capturing = true;
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(R.drawable.ic_remove, "Cancel", () -> capturing = false));
+        sheet("Press a remote button", "Press the button you want to use, e.g. play/pause, a colour button or an "
+                + "app button on your remote. (The arrows, OK, Back and Home can't be used.)", o);
+    }
+
+    private void onKeyCaptured(int key) {
+        capturing = false;
+        if (sheet != null) sheet.dismiss();
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        boolean replay = Shortcuts.replayable(key);
+        for (int g = 0; g < Shortcuts.GESTURES.length; g++) {
+            final int gesture = g;
+            String hint = g == Shortcuts.PRESS ? " (replaces the button)" : replay ? "" : " (button stops working normally)";
+            o.add(opt(R.drawable.ic_remote, Shortcuts.GESTURES[g] + hint, () ->
+                    pickApp("Open which app?", null, pkg -> {
+                        Shortcuts.put(this, new Shortcuts.Shortcut(key, gesture, pkg));
+                        updateLumenTiles();
+                        Nav.toast(this, "Saved: " + Shortcuts.describe(this, new Shortcuts.Shortcut(key, gesture, pkg)));
+                    })));
+        }
+        o.add(opt(R.drawable.ic_remove, "Cancel", () -> {}));
+        sheet(Shortcuts.keyName(key), "How should this button open the app?", o);
+    }
+
+    // ---------------------------------------------------------------- start-up app
+
+    private void showStartup() {
+        String pkg = Prefs.startupPkg(this);
+        boolean boot = Prefs.startupOnBoot(this), wake = Prefs.startupOnWake(this);
+        AppInfo a = pkg.isEmpty() ? null : AppRepo.find(this, pkg);
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(R.drawable.ic_rocket, a == null ? "Choose an app" : "Change app (" + a.label + ")", () ->
+                pickApp("Open at start-up", "None", p -> {
+                    Prefs.setStartup(this, p, boot, wake);
+                    updateLumenTiles();
+                })));
+        if (a != null) {
+            o.add(opt(boot ? R.drawable.ic_remove : R.drawable.ic_add,
+                    boot ? "Don't open it when the TV starts" : "Open it when the TV starts", () -> {
+                Prefs.setStartup(this, pkg, !boot, wake);
+                updateLumenTiles();
+            }));
+            o.add(opt(wake ? R.drawable.ic_remove : R.drawable.ic_add,
+                    wake ? "Don't open it when the TV wakes up" : "Also open it when the TV wakes up", () -> {
+                Prefs.setStartup(this, pkg, boot, !wake);
+                updateLumenTiles();
+                if (!wake && !HomeButtonService.enabled(this)) {
+                    explainAccessibility("To notice the TV waking up, Lumen's accessibility service needs to be on.");
+                }
+            }));
+        }
+        o.add(close());
+        sheet("Start-up app", a == null ? "Open an app automatically — for example live TV — when the TV starts."
+                : a.label + " opens " + (boot && wake ? "when the TV starts and when it wakes up."
+                : wake ? "when the TV wakes up." : boot ? "when the TV starts." : "— both options are off."), o);
     }
 
     // ---------------------------------------------------------------- default launcher
@@ -269,11 +600,11 @@ public class SettingsActivity extends Activity {
         List<OptionsSheet.Option> o = new ArrayList<>();
         o.add(new OptionsSheet.Option(R.drawable.ic_tune, "Open Accessibility settings", () -> {
             openOverrideSettings();
-            Nav.toast(this, "Choose “Lumen Home button” and turn it on");
+            Nav.longToast(this, "Device Preferences → Accessibility → “" + getString(R.string.home_override_label) + "”");
         }));
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Cancel", () -> {}));
         sheet = new OptionsSheet(this, root, scroll, "Home button override",
-                "Android will ask you to allow \u201cLumen Home button\u201d as an Accessibility service and warn that it "
+                "Android will ask you to allow \u201c" + getString(R.string.home_override_label) + "\u201d as an Accessibility service and warn that it "
                         + "can observe your actions. Lumen uses it only to catch the Home button and to see which app is "
                         + "in front; it doesn't read anything on screen. You can turn it off in the same place at any time.",
                 null, o);
@@ -299,6 +630,12 @@ public class SettingsActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (capturing && e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() != KeyEvent.KEYCODE_BACK
+                && Shortcuts.allowed(e.getKeyCode())) {
+            onKeyCaptured(e.getKeyCode());
+            return true;
+        }
+        if (capturing && e.getKeyCode() == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) capturing = false;
         if (sheet != null && sheet.isShowing()) {
             int k = e.getKeyCode();
             if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU) {

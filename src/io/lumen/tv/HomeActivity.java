@@ -7,53 +7,87 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.session.MediaController;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
-/** The Home screen: clock, the focused app's hero area, and a vertically scrolling grid of Home apps. */
-public class HomeActivity extends Activity implements FavoriteGrid.Listener {
-    private static final int COLS = 4;
+/**
+ * The Home screen: clock and status at the top, then (when available) what's playing, Jellyfin's
+ * "Continue watching" / "Next up", and the user's rows of apps, all scrolling vertically.
+ *
+ * Everything that costs anything (Jellyfin, media sessions, network and audio status) runs only
+ * while Home is visible, and is dropped when an app takes over the screen.
+ */
+public class HomeActivity extends Activity {
+    private static final int COLS = 5;
+    private static final long JELLYFIN_REFRESH_MS = 2 * 60_000;
+    private static final long AUDIO_POLL_MS = 5000;
 
     private FrameLayout root;
-    private LinearLayout content;
+    private LinearLayout content, sections;
     private BackdropView backdrop;
     private GradientDrawable glow;
     private int accent = Ui.DEFAULT_ACCENT;
     private ValueAnimator accentAnim;
     private TextClock clock, date;
-    private TextView heroTitle, heroSub;
+    private TextView heroTitle, heroSub, netLabel, audioLabel;
+    private ImageView netIcon;
     private LinearLayout hints;
-    private FavoriteGrid row;
-    private ScrollView gridScroll;
+    private ScrollView scroll;
     private ActionCard editCard;
     private OptionsSheet sheet;
     private Object heroKey;
     private int repoVersion = -1;
     private boolean resumed;
+    private int cardW, cardH, hGap, vGap;
+
+    /** The app rows currently shown, parallel to the saved rows. */
+    private final List<FavoriteGrid> grids = new ArrayList<>();
+    private List<Prefs.Row> shownRows = new ArrayList<>();
+
+    private NowPlaying nowPlaying;
+    private MediaController playing;
+    private View nowCard;
+    private Jellyfin.Lists jf;
+    private long jfAt;
+    private final List<MediaCard> mediaCards = new ArrayList<>();
+    private Shortcuts.Handler shortcuts;
 
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             AppRepo.invalidate();
-            if (resumed) refresh();
+            if (resumed) refresh(true);
         }
     };
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        int usable = getResources().getDisplayMetrics().widthPixels - 2 * Ui.dp(this, Ui.GUTTER);
+        hGap = Ui.dp(this, 20);
+        vGap = Ui.dp(this, 22);
+        cardW = (usable - (COLS - 1) * hGap) / COLS;
+        cardH = cardW * 9 / 16;
         build();
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -62,7 +96,13 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         f.addAction(Intent.ACTION_PACKAGE_REPLACED);
         f.addDataScheme("package");
         registerReceiver(packages, f);
+        nowPlaying = new NowPlaying(this, this::onNowPlaying);
+        shortcuts = new Shortcuts.Handler(this, key -> {
+            if (key == KeyEvent.KEYCODE_BACK) { goTop(); return true; }
+            return Shortcuts.replayMedia(this, key);
+        });
         handleOpen(getIntent());
+        Startup.onBoot(this);
     }
 
     /** Extra that opens one of Lumen's pages on launch: "apps" or "settings" (used by tools/ and shortcuts). */
@@ -86,25 +126,42 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         resumed = true;
         AppRepo.refreshUsage(this);
         applyClockFormat();
-        refresh();
+        refresh(false);
+        nowPlaying.start();
+        startNetwork();
+        Bg.MAIN.post(audioPoll);
+        loadJellyfin(false);
     }
 
     @Override
     protected void onPause() {
         resumed = false;
+        nowPlaying.stop();
+        stopNetwork();
+        Bg.MAIN.removeCallbacks(audioPoll);
         super.onPause();
     }
 
-    /** Pressing Home while Lumen is the launcher: tidy up and go back to the first app. */
+    /** Pressing Home while Lumen is the launcher: tidy up and go back to the top. */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (sheet != null) sheet.dismiss();
         handleOpen(intent);
-        if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            gridScroll.smoothScrollTo(0, 0);
-            row.focusIndex(0);
-        }
+        if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) goTop();
+    }
+
+    private void goTop() {
+        scroll.smoothScrollTo(0, 0);
+        View first = firstFocusable();
+        if (first != null) first.requestFocus();
+    }
+
+    private View firstFocusable() {
+        if (nowCard != null && nowCard.getVisibility() == View.VISIBLE) return nowCard;
+        if (!mediaCards.isEmpty()) return mediaCards.get(0);
+        for (FavoriteGrid g : grids) if (!g.items().isEmpty()) return g.cell(0);
+        return editCard;
     }
 
     // ---------------------------------------------------------------- layout
@@ -119,11 +176,11 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        // Clip so the scrolling grid tucks under the header instead of drawing over it.
+        // Clip so the scrolling rows tuck under the header instead of drawing over it.
         content.setClipChildren(true);
         content.setPadding(0, Ui.dp(this, 30), 0, 0);
 
-        // Top bar: clock on the left, actions on the right.
+        // Top bar: clock and status on the left, actions on the right, focused item's name centred.
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.TOP);
         top.setClipChildren(false);
@@ -140,8 +197,8 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         LinearLayout.LayoutParams dlp = Ui.wrap();
         dlp.topMargin = Ui.dp(this, 6);
         clockCol.addView(date, dlp);
+        clockCol.addView(statusLine(), statusLp());
         top.addView(clockCol);
-
         top.addView(Ui.spacer(this));
 
         PillButton search = new PillButton(this, R.drawable.ic_search, "Search");
@@ -159,13 +216,17 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         }
         pills.add(settings);
         for (View v : pills) {
-            v.setOnFocusChangeListener((x, f) -> { if (f) hero(x, ((PillButton) x).getContentDescription().toString()); });
+            v.setOnFocusChangeListener((x, f) -> {
+                if (f) {
+                    hero(x, ((PillButton) x).getContentDescription().toString());
+                    Ui.setHints(hints, "OK", "Open");
+                }
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
             lp.leftMargin = Ui.dp(this, 10);
             lp.topMargin = Ui.dp(this, 8);
             top.addView(v, lp);
         }
-        // The focused app's name, centred across the top of the screen over the bar.
         FrameLayout bar = new FrameLayout(this);
         bar.setClipChildren(false);
         bar.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -187,53 +248,77 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
         // Keep clear of the clock on the left and the buttons on the right.
-        tlp.leftMargin = tlp.rightMargin = Ui.dp(this, 200);
+        tlp.leftMargin = Ui.dp(this, 230);
+        tlp.rightMargin = Ui.dp(this, pills.size() > 3 ? 290 : 230);
         bar.addView(heroCol, tlp);
         content.addView(bar, Ui.gutter(this, 0));
 
-        // Section header with the remote hints on the right.
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(Ui.label(this, "Your apps"));
-        header.addView(Ui.spacer(this));
+        // Remote hints for whatever is focused, right-aligned under the bar.
         hints = new LinearLayout(this);
         hints.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        header.addView(hints);
-        content.addView(header, Ui.gutter(this, 30));
-        defaultHints();
+        LinearLayout.LayoutParams hl = Ui.gutter(this, 14);
+        content.addView(hints, hl);
+        appHints();
 
-        // The apps: rows of four that scroll vertically under the fixed header.
-        int usable = getResources().getDisplayMetrics().widthPixels - 2 * Ui.dp(this, Ui.GUTTER);
-        int hGap = Ui.dp(this, 24);
-        int cardW = (usable - (COLS - 1) * hGap) / COLS;
-        int cardH = cardW * 9 / 16;
-        row = new FavoriteGrid(this, COLS, cardW, cardH, hGap, Ui.dp(this, 26), this);
+        // Everything below scrolls vertically under the fixed header.
+        scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(Ui.dp(this, 30));
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setFocusable(false);
+        sections = new LinearLayout(this);
+        sections.setOrientation(LinearLayout.VERTICAL);
+        sections.setClipChildren(false);
+        sections.setClipToPadding(false);
+        int pad = Ui.dp(this, Ui.GUTTER);
+        sections.setPadding(pad, Ui.dp(this, 8), pad, Ui.dp(this, 34));
+        scroll.addView(sections, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         editCard = new ActionCard(this, R.drawable.ic_add, "Edit apps");
         editCard.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
         editCard.setOnFocusChangeListener((v, f) -> {
-            if (f) hero(v, "Edit Home screen");
+            if (f) {
+                hero(v, "Edit Home screen", "Add, remove and arrange your apps");
+                Ui.setHints(hints, "OK", "Open");
+            }
         });
-        row.setTrailing(editCard);
-
-        gridScroll = new ScrollView(this);
-        gridScroll.setVerticalScrollBarEnabled(false);
-        gridScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        gridScroll.setVerticalFadingEdgeEnabled(true);
-        gridScroll.setFadingEdgeLength(Ui.dp(this, 30));
-        gridScroll.setSmoothScrollingEnabled(true);
-        gridScroll.setFocusable(false);
-        LinearLayout gridPad = new LinearLayout(this);
-        gridPad.setOrientation(LinearLayout.VERTICAL);
-        gridPad.setClipChildren(false);
-        gridPad.setClipToPadding(false);
-        int pad = Ui.dp(this, Ui.GUTTER);
-        gridPad.setPadding(pad, Ui.dp(this, 20), pad, Ui.dp(this, 34));
-        gridPad.addView(row.view, Ui.wrap());
-        gridScroll.addView(gridPad, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        content.addView(gridScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+    }
+
+    private View statusLine() {
+        LinearLayout s = new LinearLayout(this);
+        s.setGravity(Gravity.CENTER_VERTICAL);
+        netIcon = new ImageView(this);
+        s.addView(netIcon, new LinearLayout.LayoutParams(Ui.dp(this, 15), Ui.dp(this, 15)));
+        netLabel = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR);
+        LinearLayout.LayoutParams nl = Ui.wrap();
+        nl.leftMargin = Ui.dp(this, 6);
+        s.addView(netLabel, nl);
+        audioLabel = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR);
+        audioLabel.setCompoundDrawablePadding(Ui.dp(this, 6));
+        audioLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(R.drawable.ic_volume, 15, Ui.TEXT3), null, null, null);
+        audioLabel.setVisibility(View.GONE);
+        LinearLayout.LayoutParams al = Ui.wrap();
+        al.leftMargin = Ui.dp(this, 16);
+        s.addView(audioLabel, al);
+        return s;
+    }
+
+    private LinearLayout.LayoutParams statusLp() {
+        LinearLayout.LayoutParams lp = Ui.wrap();
+        lp.topMargin = Ui.dp(this, 8);
+        return lp;
+    }
+
+    private Drawable sized(int res, int dp, int color) {
+        Drawable d = Ui.tinted(this, res, color);
+        d.setBounds(0, 0, Ui.dp(this, dp), Ui.dp(this, dp));
+        return d;
     }
 
     private static void style(TextView t, float sp, int color, android.graphics.Typeface tf) {
@@ -243,55 +328,405 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         t.setIncludeFontPadding(false);
     }
 
-
     private void applyClockFormat() {
         String f = Prefs.clock24(this) ? "HH:mm" : "h:mm";
         clock.setFormat12Hour(f);
         clock.setFormat24Hour(f);
     }
 
-    private void defaultHints() {
+    private void appHints() {
         Ui.setHints(hints, "OK", "Open", "HOLD OK", "Options");
     }
 
-    // ---------------------------------------------------------------- state
+    private TextView sectionLabel(String text, int topDp) {
+        TextView l = Ui.label(this, text);
+        LinearLayout.LayoutParams lp = Ui.matchWrap();
+        lp.topMargin = Ui.dp(this, topDp);
+        lp.bottomMargin = Ui.dp(this, 14);
+        l.setLayoutParams(lp);
+        return l;
+    }
 
-    /** Focus position to restore after the grid was emptied in the background (-1: none). */
-    private int restoreIdx = -1;
+    // ---------------------------------------------------------------- sections
+
+    /** Focus to restore after everything was dropped in the background: section key and index. */
+    private String restoreKey;
+    private int restoreIdx;
 
     /**
-     * When Lumen is no longer visible (an app is playing), drop the Home grid and all cached
-     * artwork so the TV has the memory. It's rebuilt in a few milliseconds on return.
+     * Rebuilds the scrolling sections if anything changed (or {@code force}). Order: Now playing,
+     * Continue watching, Next up, then each app row.
+     */
+    private void refresh(boolean force) {
+        List<Prefs.Row> rows = Prefs.rows(this);
+        boolean changed = force || repoVersion != AppRepo.version() || grids.size() != rows.size()
+                || sections.getChildCount() == 0;
+        if (!changed) {
+            for (int i = 0; i < rows.size(); i++) {
+                if (!rows.get(i).name.equals(shownRows.get(i).name)
+                        || !grids.get(i).sameAs(Prefs.rowApps(this, rows.get(i)))) { changed = true; break; }
+            }
+        }
+        if (!changed) return;
+        String[] focus = focusKey();
+        rebuild(rows);
+        repoVersion = AppRepo.version();
+        if (restoreKey != null) { focus = new String[]{restoreKey, String.valueOf(restoreIdx)}; restoreKey = null; }
+        restoreFocus(focus);
+    }
+
+    private void rebuild(List<Prefs.Row> rows) {
+        sections.removeAllViews();
+        grids.clear();
+        mediaCards.clear();
+        shownRows = rows;
+
+        nowCard = buildNowCard();
+        sections.addView(nowCard);
+        onNowPlaying(playing);
+
+        if (jf != null && Jellyfin.enabled(this) && Jellyfin.appInstalled(this)) {
+            addMediaRow("Continue watching", jf.resume, "resume");
+            addMediaRow("Next up", jf.nextUp, "next");
+        }
+
+        for (int r = 0; r < rows.size(); r++) {
+            Prefs.Row row = rows.get(r);
+            sections.addView(sectionLabel(row.name, sections.getChildCount() == 1 ? 6 : 28));
+            final int index = r;
+            FavoriteGrid g = new FavoriteGrid(this, COLS, cardW, cardH, hGap, vGap, new FavoriteGrid.Listener() {
+                @Override public void onCardFocused(AppCard card) { focusApp(card); }
+                @Override public void onCardClicked(AppCard card) { Nav.launch(HomeActivity.this, card.app); }
+                @Override public void onCardLongPressed(AppCard card) { showOptions(card, index); }
+                @Override public void onMoved(List<AppInfo> order) {
+                    Prefs.saveOrder(HomeActivity.this, index, order);
+                    appHints();
+                }
+            });
+            if (r == rows.size() - 1) g.setTrailing(editCard);
+            g.setItems(Prefs.rowApps(this, row));
+            grids.add(g);
+            sections.addView(g.view, Ui.wrap());
+            if (g.items().isEmpty() && r != rows.size() - 1) {
+                TextView empty = Ui.text(this, "Empty row · add apps from All apps, or move one here with Hold OK → Move to row",
+                        13, Ui.TEXT3, Ui.REGULAR);
+                sections.addView(empty, Ui.matchWrap());
+            }
+        }
+    }
+
+    private void focusApp(AppCard card) {
+        hero(card, card.app.label, Taglines.of(card.app.pkg));
+        backdrop.setBitmap(card.app.soft());
+        tint(card.app.accent());
+        appHints();
+    }
+
+    /** Which section and position has focus, to put it back after a rebuild. */
+    private String[] focusKey() {
+        View f = getCurrentFocus();
+        if (f == null) return null;
+        if (f == editCard) return new String[]{"edit", "0"};
+        if (f == nowCard || (nowCard != null && isInside(f, nowCard))) return new String[]{"now", "0"};
+        if (f instanceof MediaCard) {
+            MediaCard m = (MediaCard) f;
+            return new String[]{String.valueOf(m.getTag()), String.valueOf(mediaCards.indexOf(m))};
+        }
+        for (int i = 0; i < grids.size(); i++) {
+            int idx = grids.get(i).indexOf(f);
+            if (idx >= 0) return new String[]{"row" + i, String.valueOf(idx)};
+        }
+        return null;
+    }
+
+    private static boolean isInside(View v, View parent) {
+        for (Object p = v.getParent(); p instanceof View; p = ((View) p).getParent()) if (p == parent) return true;
+        return false;
+    }
+
+    private void restoreFocus(String[] key) {
+        if (key == null) {
+            View first = firstFocusable();
+            if (first != null) first.requestFocus();
+            return;
+        }
+        int idx = Integer.parseInt(key[1]);
+        switch (key[0]) {
+            case "edit": editCard.requestFocus(); return;
+            case "now": if (nowCard.getVisibility() == View.VISIBLE) { nowCard.requestFocus(); return; } break;
+            default:
+                if (key[0].startsWith("row")) {
+                    int r = Integer.parseInt(key[0].substring(3));
+                    if (r < grids.size() && grids.get(r).focusIndex(idx)) return;
+                } else {
+                    for (MediaCard m : mediaCards) {
+                        if (key[0].equals(m.getTag()) && mediaCards.indexOf(m) >= idx) { m.requestFocus(); return; }
+                    }
+                }
+        }
+        View first = firstFocusable();
+        if (first != null) first.requestFocus();
+    }
+
+    // ---------------------------------------------------------------- now playing
+
+    private View buildNowCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setVisibility(View.GONE);
+        card.setClipChildren(false);
+        return card;
+    }
+
+    /** Shows (or hides) the Now playing strip: art, title, and play/pause, next, open. */
+    private void onNowPlaying(MediaController m) {
+        playing = m;
+        if (nowCard == null) return;
+        LinearLayout holder = (LinearLayout) nowCard;
+        boolean hadFocus = holder.hasFocus();
+        holder.removeAllViews();
+        if (m == null) {
+            holder.setVisibility(View.GONE);
+            return;
+        }
+        holder.setVisibility(View.VISIBLE);
+        holder.addView(sectionLabel("Now playing", 6));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+
+        // The main part: art and titles. OK plays/pauses, which is what people expect here.
+        LinearLayout main = new LinearLayout(this);
+        main.setGravity(Gravity.CENTER_VERTICAL);
+        main.setFocusable(true);
+        main.setClickable(true);
+        int p = Ui.dp(this, 12);
+        main.setPadding(p, p, Ui.dp(this, 20), p);
+        GradientDrawable bg = Ui.round(Ui.withAlpha(0xFFFFFFFF, 0x14), Ui.dp(this, 16));
+        main.setBackground(bg);
+        ImageView art = new ImageView(this);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Bitmap a = NowPlaying.art(m);
+        if (a != null) art.setImageBitmap(a);
+        else art.setImageDrawable(Ui.tinted(this, R.drawable.ic_music, Ui.TEXT2));
+        art.setBackground(Ui.round(0xFF1A1D24, Ui.dp(this, 10)));
+        art.setClipToOutline(true);
+        main.addView(art, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = Ui.text(this, NowPlaying.title(m), 17, Ui.TEXT, Ui.MEDIUM);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        AppInfo app = AppRepo.find(this, m.getPackageName());
+        String who = NowPlaying.artist(m);
+        String appName = app != null ? app.label : "";
+        TextView s = Ui.text(this, who.isEmpty() ? appName : who + (appName.isEmpty() ? "" : " · " + appName),
+                14, Ui.TEXT2, Ui.REGULAR);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(t);
+        LinearLayout.LayoutParams sl = Ui.wrap();
+        sl.topMargin = Ui.dp(this, 4);
+        texts.addView(s, sl);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(Ui.dp(this, 420), ViewGroup.LayoutParams.WRAP_CONTENT);
+        tl.leftMargin = Ui.dp(this, 16);
+        main.addView(texts, tl);
+        main.setOnFocusChangeListener((v, f) -> {
+            bg.setColor(f ? 0xFFFFFFFF : Ui.withAlpha(0xFFFFFFFF, 0x14));
+            t.setTextColor(f ? Ui.INK : Ui.TEXT);
+            s.setTextColor(f ? Ui.shade(Ui.INK, 1f) : Ui.TEXT2);
+            if (f) {
+                hero(v, "Now playing", appName.isEmpty() ? null : "in " + appName);
+                Ui.setHints(hints, "OK", NowPlaying.playing(m) ? "Pause" : "Play", "◀ ▶", "More controls");
+            }
+        });
+        main.setOnClickListener(v -> NowPlaying.toggle(playing));
+        row.addView(main, Ui.wrap());
+
+        row.addView(roundButton(NowPlaying.playing(m) ? R.drawable.ic_pause : R.drawable.ic_play,
+                NowPlaying.playing(m) ? "Pause" : "Play", () -> NowPlaying.toggle(playing)), roundLp());
+        row.addView(roundButton(R.drawable.ic_next, "Next", () -> playing.getTransportControls().skipToNext()), roundLp());
+        row.addView(roundButton(R.drawable.ic_open, "Open " + (appName.isEmpty() ? "app" : appName), () -> {
+            try {
+                if (playing.getSessionActivity() != null) { playing.getSessionActivity().send(); return; }
+            } catch (Exception ignored) {}
+            if (app != null) Nav.launch(this, app);
+        }), roundLp());
+        holder.addView(row, Ui.wrap());
+        nowCard = holder;
+        if (hadFocus) main.requestFocus();
+    }
+
+    private View roundButton(int icon, String label, Runnable run) {
+        ImageView b = new ImageView(this);
+        int p = Ui.dp(this, 14);
+        b.setPadding(p, p, p, p);
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setContentDescription(label);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Ui.withAlpha(0xFFFFFFFF, 0x14));
+        b.setBackground(bg);
+        b.setImageDrawable(Ui.tinted(this, icon, Ui.TEXT));
+        b.setOnFocusChangeListener((v, f) -> {
+            bg.setColor(f ? 0xFFFFFFFF : Ui.withAlpha(0xFFFFFFFF, 0x14));
+            b.setImageTintList(ColorStateList.valueOf(f ? Ui.INK : Ui.TEXT));
+            if (f) {
+                hero(v, label);
+                Ui.setHints(hints, "OK", label);
+            }
+        });
+        b.setOnClickListener(v -> run.run());
+        return b;
+    }
+
+    private LinearLayout.LayoutParams roundLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52));
+        lp.leftMargin = Ui.dp(this, 12);
+        return lp;
+    }
+
+    // ---------------------------------------------------------------- jellyfin
+
+    private void loadJellyfin(boolean force) {
+        if (!Jellyfin.enabled(this) || !Jellyfin.appInstalled(this)) {
+            if (jf != null) { jf = null; refresh(true); }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!force && jf != null && now - jfAt < JELLYFIN_REFRESH_MS) return;
+        jfAt = now;
+        Bg.run(() -> {
+            Jellyfin.Lists l;
+            try {
+                l = Jellyfin.fetch(this, COLS);
+            } catch (Exception e) {
+                return; // Server unreachable: keep what we had; try again next time.
+            }
+            Bg.ui(() -> {
+                if (isDestroyed()) return;
+                jf = l;
+                refresh(true);
+            });
+        });
+    }
+
+    private void addMediaRow(String title, List<Jellyfin.Item> items, String tag) {
+        if (items.isEmpty()) return;
+        sections.addView(sectionLabel(title, sections.getChildCount() == 1 ? 6 : 28));
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        for (int i = 0; i < Math.min(COLS, items.size()); i++) {
+            Jellyfin.Item it = items.get(i);
+            MediaCard m = new MediaCard(this, it, cardW, cardH);
+            m.setTag(tag);
+            m.setOnFocusChangeListener((v, f) -> {
+                if (!f) return;
+                String sub = it.subtitle;
+                if (it.remainingMs > 60_000 && it.progress > 0.01) sub = (sub.isEmpty() ? "" : sub + " · ") + Ui.duration(it.remainingMs) + " left";
+                hero(v, it.title, sub.isEmpty() ? null : sub);
+                Ui.setHints(hints, "OK", "Open in Jellyfin");
+            });
+            m.setOnClickListener(v -> {
+                if (!Nav.start(this, Jellyfin.openIntent(it.id))) Nav.toast(this, "Couldn't open Jellyfin");
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
+            if (i > 0) lp.leftMargin = hGap;
+            row.addView(m, lp);
+            mediaCards.add(m);
+            Bg.run(() -> {
+                Bitmap b = it.imageUrl == null ? null : Jellyfin.image(this, it.imageUrl, cardW);
+                if (b != null) Bg.ui(() -> m.setImage(b));
+            });
+        }
+        sections.addView(row, Ui.wrap());
+    }
+
+    // ---------------------------------------------------------------- status: network + audio
+
+    private ConnectivityManager cm;
+    private final ConnectivityManager.NetworkCallback netCallback = new ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) { Bg.ui(HomeActivity.this::showNetwork); }
+        @Override public void onLost(Network n) { Bg.ui(HomeActivity.this::showNetwork); }
+        @Override public void onAvailable(Network n) { Bg.ui(HomeActivity.this::showNetwork); }
+    };
+
+    private void startNetwork() {
+        cm = getSystemService(ConnectivityManager.class);
+        try { cm.registerDefaultNetworkCallback(netCallback); } catch (RuntimeException ignored) {}
+        showNetwork();
+    }
+
+    private void stopNetwork() {
+        try { if (cm != null) cm.unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) {}
+    }
+
+    private void showNetwork() {
+        Network n = cm == null ? null : cm.getActiveNetwork();
+        NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
+        int icon, color = Ui.TEXT3;
+        String label;
+        if (caps == null) {
+            icon = R.drawable.ic_wifi_off; label = "Offline"; color = 0xFFFF8A80;
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+            icon = R.drawable.ic_ethernet; label = "Ethernet";
+        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            icon = R.drawable.ic_wifi; label = "Wi-Fi";
+            int sig = android.os.Build.VERSION.SDK_INT >= 29 ? caps.getSignalStrength() : Integer.MIN_VALUE;
+            if (sig != Integer.MIN_VALUE) label += sig > -60 ? " · strong" : sig > -72 ? " · good" : " · weak";
+        } else {
+            icon = R.drawable.ic_wifi; label = "Connected";
+        }
+        if (caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            label += " · no internet";
+            color = 0xFFFFCC80;
+        }
+        netIcon.setImageDrawable(Ui.tinted(this, icon, color));
+        netLabel.setText(label);
+        netLabel.setTextColor(color);
+    }
+
+    private final Runnable audioPoll = new Runnable() {
+        @Override public void run() {
+            if (!resumed) return;
+            if (!AudioStatus.available(HomeActivity.this)) { audioLabel.setVisibility(View.GONE); return; }
+            Bg.run(() -> {
+                String f = AudioStatus.current();
+                Bg.ui(() -> {
+                    audioLabel.setText(f);
+                    audioLabel.setVisibility(f == null ? View.GONE : View.VISIBLE);
+                });
+            });
+            Bg.MAIN.postDelayed(this, AUDIO_POLL_MS);
+        }
+    };
+
+    // ---------------------------------------------------------------- memory
+
+    /**
+     * When Lumen is no longer visible (an app is playing), drop the rows, thumbnails and cached
+     * artwork so the TV has the memory. They're rebuilt in a few milliseconds on return.
      */
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level < TRIM_MEMORY_UI_HIDDEN || row.isMoving() || row.items().isEmpty()) return;
-        View f = getCurrentFocus();
-        restoreIdx = f == editCard ? row.items().size() : Math.max(row.indexOf(f), 0);
-        row.setItems(java.util.Collections.emptyList());
+        if (level < TRIM_MEMORY_UI_HIDDEN || sections.getChildCount() == 0) return;
+        for (FavoriteGrid g : grids) if (g.isMoving()) return;
+        String[] key = focusKey();
+        if (key != null) { restoreKey = key[0]; restoreIdx = Integer.parseInt(key[1]); }
+        sections.removeAllViews();
+        for (FavoriteGrid g : grids) g.setItems(Collections.emptyList());
+        grids.clear();
+        mediaCards.clear();
+        nowCard = null;
         backdrop.clear();
         heroKey = null;
         AppRepo.trimArtwork(null);
     }
 
-    private void refresh() {
-        List<AppInfo> favs = Prefs.favorites(this);
-        if (restoreIdx >= 0) {
-            row.setItems(favs);
-            repoVersion = AppRepo.version();
-            if (restoreIdx >= favs.size()) editCard.requestFocus(); else row.focusIndex(restoreIdx);
-            restoreIdx = -1;
-            return;
-        }
-        if (row.sameAs(favs) && repoVersion == AppRepo.version()) return;
-        View f = getCurrentFocus();
-        int idx = f == null ? 0 : f == editCard ? favs.size() : row.indexOf(f);
-        boolean inRow = f == null || row.contains(f);
-        row.setItems(favs);
-        repoVersion = AppRepo.version();
-        if (inRow) row.focusIndex(Math.max(idx, 0));
-    }
+    // ---------------------------------------------------------------- hero
 
     private void hero(Object key, String title) {
         hero(key, title, null);
@@ -332,35 +767,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         accentAnim.start();
     }
 
-    // ---------------------------------------------------------------- row callbacks
-
-    @Override
-    public void onCardFocused(AppCard card) {
-        hero(card, card.app.label, Taglines.of(card.app.pkg));
-        backdrop.setBitmap(card.app.soft());
-        tint(card.app.accent());
-    }
-
-    @Override
-    public void onCardClicked(AppCard card) {
-        Nav.launch(this, card.app);
-    }
-
-    @Override
-    public void onCardLongPressed(AppCard card) {
-        showOptions(card);
-    }
-
-    @Override
-    public void onMoved(List<AppInfo> order) {
-        Prefs.saveOrder(this, order);
-        defaultHints();
-        View f = getCurrentFocus();
-        if (f instanceof AppCard) {
-            heroKey = null;
-            hero(f, ((AppCard) f).app.label, Taglines.of(((AppCard) f).app.pkg));
-        }
-    }
+    // ---------------------------------------------------------------- sheets
 
     /** What Lumen can offer for picture-in-picture: how it works, apps that support it, settings. */
     private void showPip() {
@@ -377,32 +784,65 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         String sub = "Start a video in an app that supports picture-in-picture, then press Home: it keeps playing "
                 + "in a corner while you use Lumen. Hold Home to bring up its controls to expand, move or close it."
                 + (capable.isEmpty() ? "\n\nNone of your installed apps support it."
-                : "\n\n" + capable.size() + (capable.size() == 1 ? " app supports" : " apps support") + " it" 
+                : "\n\n" + capable.size() + (capable.size() == 1 ? " app supports" : " apps support") + " it"
                     + (capable.size() > 6 ? " (first 6 shown):" : ":"));
         sheet = new OptionsSheet(this, root, content, "Picture-in-picture", sub, null, o);
         sheet.show();
     }
 
-    private void showOptions(AppCard card) {
+    private void showOptions(AppCard card, int rowIndex) {
         AppInfo a = card.app;
+        FavoriteGrid g = grids.get(rowIndex);
         List<OptionsSheet.Option> o = new ArrayList<>();
         o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open", () -> Nav.launch(this, a)));
-        if (!Prefs.sortByUsage(this) && row.items().size() > 1) {
+        if (!Prefs.sortByUsage(this) && g.items().size() > 1) {
             o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
-                row.startMove(card);
+                g.startMove(card);
                 Ui.setHints(hints, "◀ ▲ ▼ ▶", "Move", "OK", "Place");
             }));
         }
+        o.add(new OptionsSheet.Option(R.drawable.ic_rows, "Move to another row", () -> chooseRow(a, rowIndex)));
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Home", () -> {
-            int i = row.indexOf(card);
+            int i = g.indexOf(card);
             Prefs.remove(this, a.pkg);
-            refresh();
-            row.focusIndex(i);
+            refresh(true);
+            if (rowIndex < grids.size()) grids.get(rowIndex).focusIndex(i);
         }));
         o.add(new OptionsSheet.Option(R.drawable.ic_info, "App info", () -> Nav.appInfo(this, a.pkg)));
         Drawable art = a.newBanner();
-        sheet = new OptionsSheet(this, root, content, a.label, usageLine(a), art, o);
+        String rowName = rowIndex < shownRows.size() ? shownRows.get(rowIndex).name : "";
+        sheet = new OptionsSheet(this, root, content, a.label, "In “" + rowName + "” · " + usageLine(a), art, o);
         sheet.show();
+    }
+
+    /** Picks a row for {@code a}: any other existing row, or a new one. */
+    private void chooseRow(AppInfo a, int from) {
+        List<Prefs.Row> rows = Prefs.rows(this);
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (i == from) continue;
+            final int to = i;
+            o.add(new OptionsSheet.Option(R.drawable.ic_rows, rows.get(i).name, () -> moveToRow(a, to)));
+        }
+        o.add(new OptionsSheet.Option(R.drawable.ic_add, "New row…", () ->
+                Ui.prompt(this, "Name the new row", "", "e.g. Music, Kids, Games", name -> {
+                    Prefs.addRow(this, name);
+                    moveToRow(a, Prefs.rows(this).size() - 1);
+                })));
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Cancel", () -> {}));
+        sheet = new OptionsSheet(this, root, content, "Move " + a.label + " to…",
+                "Rows can be renamed, reordered or deleted in Settings → Home rows.", null, o);
+        sheet.show();
+    }
+
+    private void moveToRow(AppInfo a, int to) {
+        Prefs.add(this, a.pkg, to);
+        refresh(true);
+        if (to < grids.size()) {
+            FavoriteGrid g = grids.get(to);
+            g.focusIndex(g.items().indexOf(a) >= 0 ? g.items().indexOf(a) : 0);
+        }
+        Nav.toast(this, a.label + " moved to “" + Prefs.rows(this).get(to).name + "”");
     }
 
     // ---------------------------------------------------------------- keys
@@ -417,20 +857,21 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
             }
             return super.dispatchKeyEvent(e);
         }
-        if (row.handleKey(e)) return true;
+        for (FavoriteGrid g : grids) if (g.handleKey(e)) return true;
+        // Remote shortcuts, when the Lumen service isn't handling them everywhere already.
+        if (!HomeButtonService.enabled(this) && shortcuts.onKey(e)) return true;
         if (k == KeyEvent.KEYCODE_MENU) {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 View f = getCurrentFocus();
-                if (f instanceof AppCard) showOptions((AppCard) f);
+                for (int i = 0; i < grids.size(); i++) {
+                    if (f instanceof AppCard && grids.get(i).indexOf(f) >= 0) showOptions((AppCard) f, i);
+                }
             }
             return true;
         }
         if (k == KeyEvent.KEYCODE_BACK && Launchers.lumenActsAsHome(this)) {
-            // As the launcher there is nowhere to go back to: return to the start of the row.
-            if (e.getAction() == KeyEvent.ACTION_UP) {
-                gridScroll.smoothScrollTo(0, 0);
-                row.focusIndex(0);
-            }
+            // As the launcher there is nowhere to go back to: return to the top.
+            if (e.getAction() == KeyEvent.ACTION_UP) goTop();
             return true;
         }
         return super.dispatchKeyEvent(e);

@@ -1,28 +1,43 @@
 package io.lumen.tv;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.Toast;
 
 /**
- * Optional "Home button override". On devices whose stock launcher always takes the Home
- * button (Google TV, Android TV Home on SHIELD and others), Android won't let an installed
- * launcher become Home. With this accessibility service turned on by the user, Lumen:
- *  - catches the Home button and opens itself instead, and
- *  - if the stock launcher still comes to the front (e.g. after closing an app), covers it.
+ * Lumen's optional accessibility service ("Lumen remote & Home button"), turned on by the user
+ * in Accessibility settings. It does four small things and nothing else:
+ *  - Home button override: on devices whose stock launcher always takes Home, opens Lumen
+ *    instead, and covers the stock launcher if it comes to the front.
+ *  - Remote shortcuts anywhere (see {@link Shortcuts}).
+ *  - Opens the start-up app when the TV wakes, if the user asked for that.
+ *  - Optionally shows the HDMI audio format for a moment when playback starts.
  *
- * It only looks at which app is in front (package names); it never reads screen content.
- * The user turns it on and off in the system's Accessibility settings.
+ * It only sees which app is in front (package names) and remote buttons; it never reads what's
+ * on screen.
  */
 public class HomeButtonService extends AccessibilityService {
     /** When the user opens the stock launcher on purpose, leave it alone until they leave it. */
     private static long allowStockUntil;
     private static boolean allowStockSession;
+
+    private Shortcuts.Handler shortcuts;
+    private String lastFront = "";
+    private String lastAudio;
+
+    private final BroadcastReceiver wake = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) Startup.onWake(c);
+        }
+    };
 
     static void allowStockOnce() {
         allowStockSession = true;
@@ -33,15 +48,34 @@ public class HomeButtonService extends AccessibilityService {
         return new ComponentName(c, HomeButtonService.class);
     }
 
-    /** True if the user has turned the override on in Accessibility settings. */
+    /** True if the user has turned the service on in Accessibility settings. */
     static boolean enabled(Context c) {
         return Launchers.accessibilityServiceEnabled(c, component(c).flattenToString());
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        shortcuts = new Shortcuts.Handler(this, key -> {
+            if (key == KeyEvent.KEYCODE_BACK) return performGlobalAction(GLOBAL_ACTION_BACK);
+            return Shortcuts.replayMedia(this, key);
+        });
+        registerReceiver(wake, new IntentFilter(Intent.ACTION_SCREEN_ON));
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        try { unregisterReceiver(wake); } catch (RuntimeException ignored) {}
+        return super.onUnbind(intent);
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
+        if (!pkg.equals(lastFront) && !pkg.equals("com.android.systemui")) {
+            lastFront = pkg;
+            if (!pkg.equals(getPackageName())) checkAudioSoon();
+        }
         if (!Launchers.isStockLauncher(pkg)) {
             // Left the stock launcher (or it was never in front): stop allowing it, except for
             // system UI flickering over it during the grace period.
@@ -56,14 +90,31 @@ public class HomeButtonService extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
-        if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
-        if (Launchers.lumenIsHome(this)) return false; // Android already sends Home to Lumen.
-        if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) {
-            allowStockSession = false;
-            openLumen();
+        if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) {
+            if (Launchers.lumenIsHome(this)) return false; // Android already sends Home to Lumen.
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) {
+                allowStockSession = false;
+                openLumen();
+            }
+            return true; // Swallow both down and up so the stock launcher doesn't open underneath.
         }
-        return true; // Swallow both down and up so the stock launcher doesn't open underneath.
+        return shortcuts != null && shortcuts.onKey(e);
     }
+
+    /** After switching apps, check the HDMI audio format twice (playback takes a moment to start). */
+    private void checkAudioSoon() {
+        if (!Prefs.showAudioPopup(this) || !AudioStatus.available(this)) return;
+        Bg.MAIN.removeCallbacks(audioCheck);
+        Bg.MAIN.postDelayed(audioCheck, 4000);
+        Bg.MAIN.postDelayed(audioCheck, 12000);
+    }
+
+    private final Runnable audioCheck = () -> Bg.run(() -> {
+        String f = AudioStatus.current();
+        if (f == null || f.equals(lastAudio)) return;
+        lastAudio = f;
+        Bg.ui(() -> Toast.makeText(this, "Audio: " + f, Toast.LENGTH_SHORT).show());
+    });
 
     private void openLumen() {
         Intent i = new Intent(this, HomeActivity.class)
@@ -80,7 +131,7 @@ public class HomeButtonService extends AccessibilityService {
     @Override
     public void onInterrupt() {}
 
-    /** Opens the system Accessibility settings, where the override is turned on or off. */
+    /** Opens the system Accessibility settings, where the service is turned on or off. */
     static boolean openSettings(android.app.Activity a) {
         return Nav.startAny(a, Nav.action(Settings.ACTION_ACCESSIBILITY_SETTINGS));
     }

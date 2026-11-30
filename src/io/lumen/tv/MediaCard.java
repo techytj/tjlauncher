@@ -1,0 +1,78 @@
+package io.lumen.tv;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Outline;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+/** A 16:9 card for a Jellyfin item: thumbnail (or its title until it loads) and a progress bar. */
+final class MediaCard extends FrameLayout {
+    final Jellyfin.Item item;
+    private final ImageView image;
+    private final TextView fallback;
+    private final View ring;
+
+    MediaCard(Context c, Jellyfin.Item item, int w, int h) {
+        super(c);
+        this.item = item;
+        setFocusable(true);
+        setClickable(true);
+        setLongClickable(true);
+        setContentDescription(item.title);
+        final int radius = Ui.dp(c, 12);
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
+        });
+        setClipToOutline(true);
+        setBackgroundColor(0xFF1A1D24);
+        setElevation(Ui.dp(c, 2));
+
+        fallback = Ui.text(c, item.title, 14, Ui.TEXT2, Ui.MEDIUM);
+        fallback.setGravity(Gravity.CENTER);
+        fallback.setMaxLines(2);
+        fallback.setEllipsize(TextUtils.TruncateAt.END);
+        int p = Ui.dp(c, 10);
+        fallback.setPadding(p, p, p, p);
+        addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        image = new ImageView(c);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        addView(image, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        if (item.progress > 0.01) {
+            View track = new View(c);
+            track.setBackgroundColor(0x66000000);
+            addView(track, new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, 4), Gravity.BOTTOM));
+            View bar = new View(c);
+            bar.setBackgroundColor(0xFFAA5CC3); // Jellyfin purple
+            addView(bar, new LayoutParams(Math.max(Ui.dp(c, 4), (int) (w * item.progress)), Ui.dp(c, 4), Gravity.BOTTOM));
+        }
+
+        ring = new View(c);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(radius);
+        g.setStroke(Ui.dp(c, 3), 0xFFFFFFFF);
+        ring.setBackground(g);
+        ring.setVisibility(INVISIBLE);
+        addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    void setImage(Bitmap b) {
+        image.setImageBitmap(b);
+        fallback.setVisibility(b == null ? VISIBLE : INVISIBLE);
+    }
+
+    @Override
+    protected void onFocusChanged(boolean f, int dir, android.graphics.Rect prev) {
+        super.onFocusChanged(f, dir, prev);
+        ring.setVisibility(f ? VISIBLE : INVISIBLE);
+        Ui.focusScale(this, f, 1.08f);
+    }
+}

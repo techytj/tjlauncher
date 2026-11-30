@@ -207,21 +207,33 @@ public class AppsActivity extends Activity implements FavoriteGrid.Listener {
                 Nav.toast(this, a.label + " removed from Home");
             }));
         } else {
-            o.add(new OptionsSheet.Option(R.drawable.ic_add, "Add to Home", () -> {
-                Prefs.add(this, a.pkg);
-                refreshStrip(false);
-                Nav.toast(this, a.label + " added to Home");
-            }));
+            List<Prefs.Row> rows = Prefs.rows(this);
+            if (rows.size() == 1) {
+                o.add(new OptionsSheet.Option(R.drawable.ic_add, "Add to Home", () -> addTo(a, 0)));
+            } else {
+                for (int i = 0; i < rows.size(); i++) {
+                    final int r = i;
+                    o.add(new OptionsSheet.Option(R.drawable.ic_add, "Add to “" + rows.get(i).name + "”", () -> addTo(a, r)));
+                }
+            }
         }
         o.add(new OptionsSheet.Option(R.drawable.ic_info, "App info", () -> Nav.appInfo(this, a.pkg)));
         if (!a.system) o.add(new OptionsSheet.Option(R.drawable.ic_delete, "Uninstall", () -> Nav.uninstall(this, a.pkg)));
         show(a, pinned ? "On your Home screen" : "Not on your Home screen", o);
     }
 
+    private void addTo(AppInfo a, int row) {
+        Prefs.add(this, a.pkg, row);
+        refreshStrip(false);
+        List<Prefs.Row> rows = Prefs.rows(this);
+        Nav.toast(this, a.label + " added to " + (rows.size() == 1 ? "Home" : "“" + rows.get(row).name + "”"));
+    }
+
     private void showStripOptions(AppCard card) {
         AppInfo a = card.app;
         List<OptionsSheet.Option> o = new ArrayList<>();
-        if (!Prefs.sortByUsage(this) && strip.items().size() > 1) {
+        // Moving here only makes sense with one row; with several, apps are arranged on Home.
+        if (!Prefs.sortByUsage(this) && strip.items().size() > 1 && Prefs.rows(this).size() == 1) {
             o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
                 strip.startMove(card);
                 stripHint.setText("Use the arrows to move " + a.label + " · OK to place it");
@@ -240,7 +252,10 @@ public class AppsActivity extends Activity implements FavoriteGrid.Listener {
         o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open", () -> Nav.launch(this, a)));
         o.add(new OptionsSheet.Option(R.drawable.ic_info, "App info", () -> Nav.appInfo(this, a.pkg)));
         int pos = strip.indexOf(card) + 1;
-        show(a, "Position " + pos + " of " + strip.items().size() + " on Home", o);
+        int row = Prefs.rowOf(this, a.pkg);
+        List<Prefs.Row> rows = Prefs.rows(this);
+        show(a, rows.size() > 1 && row >= 0 ? "In “" + rows.get(row).name + "” on Home"
+                : "Position " + pos + " of " + strip.items().size() + " on Home", o);
     }
 
     private void show(AppInfo a, String sub, List<OptionsSheet.Option> o) {

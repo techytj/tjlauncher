@@ -170,4 +170,8 @@ final class Nav {
     static void toast(Activity a, String msg) {
         Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
     }
+
+    static void longToast(Activity a, String msg) {
+        Toast.makeText(a.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+    }
 }

@@ -254,4 +254,33 @@ final class Ui {
         float s = focused ? scale : 1f;
         v.animate().scaleX(s).scaleY(s).setDuration(FOCUS_MS).setInterpolator(EASE).start();
     }
+
+    /** A one-line text prompt (system dialog with the on-screen keyboard). */
+    static void prompt(android.app.Activity a, String title, String initial, String hint,
+                       java.util.function.Consumer<String> done) {
+        android.widget.EditText e = new android.widget.EditText(a);
+        e.setSingleLine(true);
+        e.setText(initial);
+        e.setHint(hint);
+        e.setSelection(e.getText().length());
+        android.widget.FrameLayout box = new android.widget.FrameLayout(a);
+        int p = dp(a, 24);
+        box.setPadding(p, dp(a, 8), p, 0);
+        box.addView(e);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("OK", (dlg, w) -> {
+                    String v = e.getText().toString().trim();
+                    if (!v.isEmpty()) done.accept(v);
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        e.setOnEditorActionListener((v, action, ev) -> {
+            d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            return true;
+        });
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.show();
+    }
 }

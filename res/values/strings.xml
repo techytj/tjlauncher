@@ -1,5 +1,5 @@
 <resources>
   <string name="app_name">Lumen</string>
-  <string name="home_override_label">Lumen Home button</string>
-  <string name="home_override_description">Makes the remote\'s Home button open Lumen on devices that otherwise always open their own launcher. Lumen only checks which app is in front; it doesn\'t read anything on screen. Turn this off to go back to the device\'s normal Home button.</string>
+  <string name="home_override_label">Lumen remote &amp; Home button</string>
+  <string name="home_override_description">Lets Lumen open itself with the Home button on devices that otherwise always open their own launcher, handle your remote shortcuts in every app, and notice the TV waking up. Lumen only checks which app is in front; it doesn\'t read anything on screen. Turn this off to go back to the device\'s normal behaviour.</string>
 </resources>
