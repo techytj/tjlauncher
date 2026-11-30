@@ -78,9 +78,15 @@ public class HomeActivity extends Activity {
 
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            AppRepo.invalidate();
-            if (resumed) refresh(true);
+            // Installs and updates send several of these in a row; reload once when they stop.
+            Bg.MAIN.removeCallbacks(reloadApps);
+            Bg.MAIN.postDelayed(reloadApps, 1500);
         }
+    };
+
+    private final Runnable reloadApps = () -> {
+        AppRepo.invalidate();
+        if (resumed) refresh(true);
     };
 
     @Override
