@@ -32,7 +32,16 @@ final class BackdropView extends View {
         setLayerType(LAYER_TYPE_HARDWARE, null);
     }
 
+    /** Forgets the artwork and frees the off-screen layer (used while Lumen is hidden). */
+    void clear() {
+        if (anim != null) anim.cancel();
+        cur = prev = null;
+        setLayerType(LAYER_TYPE_NONE, null);
+        invalidate();
+    }
+
     void setBitmap(Bitmap b) {
+        if (getLayerType() != LAYER_TYPE_HARDWARE) setLayerType(LAYER_TYPE_HARDWARE, null);
         if (b == cur) return;
         prev = cur;
         cur = b;

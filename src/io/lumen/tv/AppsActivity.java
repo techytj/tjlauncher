@@ -55,6 +55,25 @@ public class AppsActivity extends Activity implements FavoriteGrid.Listener {
         }
     }
 
+    /** Hidden behind an app: drop the cards and artwork; onResume rebuilds them. */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level < TRIM_MEMORY_UI_HIDDEN || (sheet != null && sheet.isShowing())) return;
+        gridHolder.removeAllViews();
+        gridCards.clear();
+        strip.setItems(java.util.Collections.emptyList());
+        version = -1;
+        AppRepo.trimArtwork(null);
+    }
+
+    /** Leaving the Apps page: keep artwork only for the apps Home shows. */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        AppRepo.trimArtwork(Prefs.favoritePkgs(this));
+    }
+
     @Override
     public void finish() {
         super.finish();
@@ -225,7 +244,7 @@ public class AppsActivity extends Activity implements FavoriteGrid.Listener {
     }
 
     private void show(AppInfo a, String sub, List<OptionsSheet.Option> o) {
-        Drawable art = a.banner != null ? a.newBanner() : null;
+        Drawable art = a.newBanner();
         sheet = new OptionsSheet(this, root, scroll, a.label, sub, art, o);
         sheet.show();
     }

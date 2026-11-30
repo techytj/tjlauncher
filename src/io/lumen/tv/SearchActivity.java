@@ -107,6 +107,26 @@ public class SearchActivity extends Activity {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level < TRIM_MEMORY_UI_HIDDEN) return;
+        results.removeAllViews();
+        AppRepo.trimArtwork(null);
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (results.getChildCount() == 0) update();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        AppRepo.trimArtwork(Prefs.favoritePkgs(this));
+    }
+
+    @Override
     public void finish() {
         hideKeyboard();
         super.finish();

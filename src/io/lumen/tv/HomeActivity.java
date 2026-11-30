@@ -248,8 +248,34 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
 
     // ---------------------------------------------------------------- state
 
+    /** Focus position to restore after the grid was emptied in the background (-1: none). */
+    private int restoreIdx = -1;
+
+    /**
+     * When Lumen is no longer visible (an app is playing), drop the Home grid and all cached
+     * artwork so the TV has the memory. It's rebuilt in a few milliseconds on return.
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level < TRIM_MEMORY_UI_HIDDEN || row.isMoving() || row.items().isEmpty()) return;
+        View f = getCurrentFocus();
+        restoreIdx = f == editCard ? row.items().size() : Math.max(row.indexOf(f), 0);
+        row.setItems(java.util.Collections.emptyList());
+        backdrop.clear();
+        heroKey = null;
+        AppRepo.trimArtwork(null);
+    }
+
     private void refresh() {
         List<AppInfo> favs = Prefs.favorites(this);
+        if (restoreIdx >= 0) {
+            row.setItems(favs);
+            repoVersion = AppRepo.version();
+            if (restoreIdx >= favs.size()) editCard.requestFocus(); else row.focusIndex(restoreIdx);
+            restoreIdx = -1;
+            return;
+        }
         if (row.sameAs(favs) && repoVersion == AppRepo.version()) return;
         View f = getCurrentFocus();
         int idx = f == null ? 0 : f == editCard ? favs.size() : row.indexOf(f);
@@ -304,7 +330,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
     public void onCardFocused(AppCard card) {
         hero(card, card.app.label, Taglines.of(card.app.pkg));
         backdrop.setBitmap(card.app.soft());
-        tint(card.app.accent);
+        tint(card.app.accent());
     }
 
     @Override
@@ -345,7 +371,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
             row.focusIndex(i);
         }));
         o.add(new OptionsSheet.Option(R.drawable.ic_info, "App info", () -> Nav.appInfo(this, a.pkg)));
-        Drawable art = a.banner != null ? a.newBanner() : null;
+        Drawable art = a.newBanner();
         sheet = new OptionsSheet(this, root, content, a.label, usageLine(a), art, o);
         sheet.show();
     }

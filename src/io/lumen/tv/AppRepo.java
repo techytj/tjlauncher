@@ -1,12 +1,10 @@
 package io.lumen.tv;
 
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.drawable.Drawable;
 
 import java.text.Collator;
 import java.util.ArrayList;
@@ -41,9 +39,15 @@ final class AppRepo {
         return null;
     }
 
-    /** Re-reads usage time (at most once a minute). */
+    /** Drops cached artwork for every app except {@code keep}; it's reloaded when next shown. */
+    static synchronized void trimArtwork(java.util.Collection<String> keep) {
+        if (cache == null) return;
+        for (AppInfo a : cache) if (keep == null || !keep.contains(a.pkg)) a.release();
+    }
+
+    /** Re-reads usage time, at most every five minutes (30 days of stats isn't a cheap query). */
     static synchronized void refreshUsage(Context c) {
-        if (cache == null || System.currentTimeMillis() - usageAt < 60_000) return;
+        if (cache == null || System.currentTimeMillis() - usageAt < 5 * 60_000) return;
         Map<String, Long> u = Usage.totals(c);
         for (AppInfo a : cache) {
             Long v = u.get(a.pkg);
@@ -86,12 +90,10 @@ final class AppRepo {
             String pkg = ri.activityInfo.packageName;
             if (pkg.equals(c.getPackageName()) || map.containsKey(pkg)) continue;
             ApplicationInfo ai = ri.activityInfo.applicationInfo;
-            Drawable banner = leanback ? ri.activityInfo.loadBanner(pm) : null;
-            Drawable icon = ri.activityInfo.loadIcon(pm);
             String label = String.valueOf(ri.loadLabel(pm)).trim();
             boolean system = (ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
-            AppInfo app = new AppInfo(pkg, new ComponentName(pkg, ri.activityInfo.name), label,
-                    leanback, system, banner, icon);
+            // Artwork isn't loaded here: only when a screen shows the app (see AppInfo).
+            AppInfo app = new AppInfo(c, ri.activityInfo, label, leanback, system);
             Long u = usage.get(pkg);
             app.usageMs = u == null ? 0 : u;
             map.put(pkg, app);

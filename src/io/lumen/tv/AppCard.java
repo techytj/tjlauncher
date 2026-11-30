@@ -48,7 +48,7 @@ final class AppCard extends FrameLayout {
             addView(iv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         } else {
             setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{Ui.shade(app.accent, 0.62f), Ui.shade(app.accent, 0.26f)}));
+                    new int[]{Ui.shade(app.accent(), 0.62f), Ui.shade(app.accent(), 0.26f)}));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER);
