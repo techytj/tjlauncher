@@ -19,6 +19,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SEARCH" />
+        </intent>
     </queries>
 
     <application
@@ -49,6 +52,8 @@
 
         <activity android:name=".AppsActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".SettingsActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".SearchActivity" android:exported="false" android:screenOrientation="landscape"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustPan" />
 
         <!-- Optional Home button override. Off until the user turns it on in Accessibility settings. -->
         <service

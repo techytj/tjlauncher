@@ -94,6 +94,8 @@ final class Nav {
 
     private static boolean launchable(Context c, ActivityInfo ai) {
         if (!ai.exported && !ai.packageName.equals(c.getPackageName())) return false;
+        // Placeholder activities Google TV ships for missing apps (e.g. "no browser installed").
+        if (ai.packageName.contains("frameworkpackagestubs")) return false;
         String cls = ai.targetActivity != null ? ai.targetActivity : ai.name;
         return classExists(c, ai.packageName, cls);
     }
@@ -137,11 +139,27 @@ final class Nav {
         }
     }
 
+    private static Intent[] systemSearch() {
+        return new Intent[]{action("android.search.action.GLOBAL_SEARCH"), action(Intent.ACTION_ASSIST)};
+    }
+
+    /** True if the device has a working system search (usually the Google app). */
+    static boolean hasSystemSearch(Activity a) {
+        return canStartAny(a, systemSearch());
+    }
+
+    /** The device's own search if it has one, otherwise Lumen's search page. */
     static void search(Activity a) {
-        if (!startAny(a, action("android.search.action.GLOBAL_SEARCH"), action(Intent.ACTION_ASSIST),
-                action(Intent.ACTION_WEB_SEARCH))) {
-            toast(a, "Search isn't available on this device");
+        if (!startAny(a, systemSearch())) page(a, SearchActivity.class);
+    }
+
+    /** Hands a typed query to the system search. */
+    static void searchFor(Activity a, String q) {
+        for (Intent i : systemSearch()) {
+            i.putExtra(android.app.SearchManager.QUERY, q).putExtra("query", q);
+            if (startVerified(a, i)) return;
         }
+        toast(a, "Search isn't available on this device");
     }
 
     static void page(Activity from, Class<? extends Activity> cls) {
