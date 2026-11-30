@@ -150,7 +150,15 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
         apps.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
         PillButton settings = new PillButton(this, R.drawable.ic_settings, "Settings");
         settings.setOnClickListener(v -> Nav.page(this, SettingsActivity.class));
-        for (View v : new View[]{search, apps, settings}) {
+        List<View> pills = new ArrayList<>(java.util.Arrays.asList(search, apps));
+        // Picture-in-picture, only on devices that support it (SHIELD and most Android TV 8+).
+        if (Pip.supported(this)) {
+            PillButton pip = new PillButton(this, R.drawable.ic_pip, "Picture-in-picture");
+            pip.setOnClickListener(v -> showPip());
+            pills.add(pip);
+        }
+        pills.add(settings);
+        for (View v : pills) {
             v.setOnFocusChangeListener((x, f) -> { if (f) hero(x, ((PillButton) x).getContentDescription().toString()); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
             lp.leftMargin = Ui.dp(this, 10);
@@ -352,6 +360,27 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
             heroKey = null;
             hero(f, ((AppCard) f).app.label, Taglines.of(((AppCard) f).app.pkg));
         }
+    }
+
+    /** What Lumen can offer for picture-in-picture: how it works, apps that support it, settings. */
+    private void showPip() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        List<AppInfo> capable = Pip.apps(this);
+        for (AppInfo a : capable) {
+            if (o.size() == 6) break;
+            o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + a.label, () -> Nav.launch(this, a)));
+        }
+        o.add(new OptionsSheet.Option(R.drawable.ic_tune, "Choose which apps can use it", () -> {
+            if (!Pip.openSettings(this)) Nav.toast(this, "This device has no picture-in-picture settings");
+        }));
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Close", () -> {}));
+        String sub = "Start a video in an app that supports picture-in-picture, then press Home: it keeps playing "
+                + "in a corner while you use Lumen. Hold Home to bring up its controls to expand, move or close it."
+                + (capable.isEmpty() ? "\n\nNone of your installed apps support it."
+                : "\n\n" + capable.size() + (capable.size() == 1 ? " app supports" : " apps support") + " it" 
+                    + (capable.size() > 6 ? " (first 6 shown):" : ":"));
+        sheet = new OptionsSheet(this, root, content, "Picture-in-picture", sub, null, o);
+        sheet.show();
     }
 
     private void showOptions(AppCard card) {
