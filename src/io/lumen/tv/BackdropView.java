@@ -3,12 +3,13 @@ package io.lumen.tv;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Matrix;
 import android.graphics.Canvas;
 import android.graphics.ComposeShader;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.view.View;
@@ -19,32 +20,33 @@ import android.view.View;
  */
 final class BackdropView extends View {
     private final Paint bmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG | Paint.ANTI_ALIAS_FLAG);
-    private final Paint mask = new Paint();
     private final Rect dst = new Rect();
     private Bitmap cur, prev;
+    private Shader curShader, prevShader, maskShader;
     private float t = 1f;
     private ValueAnimator anim;
     private static final float STRENGTH = 0.62f;
 
     BackdropView(Context c) {
         super(c);
-        mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-        setLayerType(LAYER_TYPE_HARDWARE, null);
+        // Drawn with shaders, so no off-screen layer (a full-size GPU buffer) is needed.
     }
 
     /** Forgets the artwork and frees the off-screen layer (used while Lumen is hidden). */
     void clear() {
         if (anim != null) anim.cancel();
         cur = prev = null;
-        setLayerType(LAYER_TYPE_NONE, null);
+        curShader = prevShader = null;
         invalidate();
     }
 
     void setBitmap(Bitmap b) {
-        if (getLayerType() != LAYER_TYPE_HARDWARE) setLayerType(LAYER_TYPE_HARDWARE, null);
+
         if (b == cur) return;
         prev = cur;
+        prevShader = curShader;
         cur = b;
+        curShader = shaderFor(b);
         if (anim != null) anim.cancel();
         anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(520);
@@ -65,22 +67,32 @@ final class BackdropView extends View {
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
         Shader vert = new LinearGradient(0, 0, 0, h, new int[]{0xFF000000, 0xB0000000, 0x00000000},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        mask.setShader(new ComposeShader(horiz, vert, PorterDuff.Mode.DST_IN));
+        maskShader = new ComposeShader(horiz, vert, PorterDuff.Mode.DST_IN);
+        curShader = shaderFor(cur);
+        prevShader = shaderFor(prev);
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        if (cur == null && prev == null) return;
-        int sc = c.saveLayer(0, 0, getWidth(), getHeight(), null);
-        if (prev != null && t < 1f) {
+        if (prevShader != null && t < 1f) {
+            bmp.setShader(prevShader);
             bmp.setAlpha(Math.round(255 * STRENGTH * (1f - t)));
-            c.drawBitmap(prev, null, dst, bmp);
+            c.drawRect(dst, bmp);
         }
-        if (cur != null) {
+        if (curShader != null) {
+            bmp.setShader(curShader);
             bmp.setAlpha(Math.round(255 * STRENGTH * t));
-            c.drawBitmap(cur, null, dst, bmp);
+            c.drawRect(dst, bmp);
         }
-        c.drawRect(dst, mask);
-        c.restoreToCount(sc);
+    }
+
+    /** The artwork stretched over the view, faded out by the mask. */
+    private Shader shaderFor(Bitmap b) {
+        if (b == null || maskShader == null || dst.isEmpty()) return null;
+        BitmapShader bs = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        m.setScale(dst.width() / (float) b.getWidth(), dst.height() / (float) b.getHeight());
+        bs.setLocalMatrix(m);
+        return new ComposeShader(bs, maskShader, PorterDuff.Mode.DST_IN);
     }
 }

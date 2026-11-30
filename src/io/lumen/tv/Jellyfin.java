@@ -40,7 +40,26 @@ final class Jellyfin {
 
     static final class Lists {
         final List<Item> resume = new ArrayList<>();
+
+        /** Same items with the same progress: nothing on Home needs to change. */
+        boolean sameAs(Lists o) {
+            if (o == null || o.resume.size() != resume.size()) return false;
+            for (int i = 0; i < resume.size(); i++) {
+                Item a = resume.get(i), b = o.resume.get(i);
+                if (!a.id.equals(b.id) || Math.abs(a.progress - b.progress) > 0.005) return false;
+            }
+            return true;
+        }
     }
+
+    /** A few decoded thumbnails, so Home rebuilds don't download and decode them again. */
+    private static final android.util.LruCache<String, Bitmap> THUMBS = new android.util.LruCache<String, Bitmap>(3 * 1024 * 1024) {
+        @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+    };
+
+    static Bitmap cachedImage(String url) { return url == null ? null : THUMBS.get(url); }
+
+    static void trim() { THUMBS.evictAll(); }
 
     private Jellyfin() {}
 
@@ -284,7 +303,9 @@ final class Jellyfin {
             h.setReadTimeout(TIMEOUT);
             h.setRequestProperty("Authorization", auth(c, token(c)));
             try (InputStream in = h.getInputStream()) {
-                return decode(bytes(in), maxW);
+                Bitmap b = decode(bytes(in), maxW);
+                if (b != null) THUMBS.put(url, b);
+                return b;
             } finally {
                 h.disconnect();
             }

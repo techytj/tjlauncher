@@ -54,7 +54,8 @@ public class HomeActivity extends Activity {
     private ImageView netIcon;
     private LinearLayout hints;
     private ScrollView scroll;
-    private ActionCard editCard;
+    /** Small "Edit" button at the end of the first app row's heading. */
+    private View editCard;
     private OptionsSheet sheet;
     private Object heroKey;
     private int repoVersion = -1;
@@ -72,6 +73,8 @@ public class HomeActivity extends Activity {
     private long jfAt;
     private final List<MediaCard> mediaCards = new ArrayList<>();
     private Shortcuts.Handler shortcuts;
+    /** The top-bar buttons, left to right; Left/Right move along them in this order. */
+    private List<View> topButtons = new ArrayList<>();
 
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -207,10 +210,6 @@ public class HomeActivity extends Activity {
         LinearLayout pillRow = new LinearLayout(this);
         pillRow.setClipChildren(false);
         rightCol.addView(pillRow, Ui.wrap());
-        LinearLayout.LayoutParams stl = statusLp();
-        stl.gravity = Gravity.END;
-        stl.topMargin = Ui.dp(this, 12);
-        rightCol.addView(statusLine(), stl);
         top.addView(rightCol, Ui.wrap());
 
         PillButton search = new PillButton(this, R.drawable.ic_search, "Search");
@@ -222,11 +221,12 @@ public class HomeActivity extends Activity {
         List<View> pills = new ArrayList<>(java.util.Arrays.asList(search, apps));
         // Picture-in-picture, only on devices that support it (SHIELD and most Android TV 8+).
         if (Pip.supported(this)) {
-            PillButton pip = new PillButton(this, R.drawable.ic_pip, "Picture-in-picture");
+            PillButton pip = new PillButton(this, R.drawable.ic_pip, "PiP");
             pip.setOnClickListener(v -> showPip());
             pills.add(pip);
         }
         pills.add(settings);
+        topButtons = pills;
         for (View v : pills) {
             v.setOnFocusChangeListener((x, f) -> {
                 if (f) {
@@ -242,6 +242,12 @@ public class HomeActivity extends Activity {
         FrameLayout bar = new FrameLayout(this);
         bar.setClipChildren(false);
         bar.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Network and sound status pinned to the right edge under the buttons. It sits on its
+        // own so the buttons growing when focused can't push it around.
+        FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        stl.topMargin = Ui.dp(this, 70);
+        bar.addView(statusLine(), stl);
         LinearLayout heroCol = new LinearLayout(this);
         heroCol.setOrientation(LinearLayout.VERTICAL);
         heroCol.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -289,14 +295,6 @@ public class HomeActivity extends Activity {
         scroll.addView(sections, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        editCard = new ActionCard(this, R.drawable.ic_add, "Edit apps");
-        editCard.setOnClickListener(v -> Nav.page(this, AppsActivity.class));
-        editCard.setOnFocusChangeListener((v, f) -> {
-            if (f) {
-                hero(v, "Edit Home screen", "Add, remove and arrange your apps");
-                Ui.setHints(hints, "OK", "Open");
-            }
-        });
 
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
@@ -314,7 +312,7 @@ public class HomeActivity extends Activity {
         s.addView(audioLabel, al);
         // Network: just an icon, green when connected, amber without internet, red when offline.
         netIcon = new ImageView(this);
-        s.addView(netIcon, new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)));
+        s.addView(netIcon, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
         netLabel = Ui.text(this, 13, Ui.TEXT3, Ui.REGULAR); // kept for the description only
         return s;
     }
@@ -404,7 +402,20 @@ public class HomeActivity extends Activity {
 
         for (int r = 0; r < rows.size(); r++) {
             Prefs.Row row = rows.get(r);
-            sections.addView(sectionLabel(row.name, sections.getChildCount() == 1 ? 6 : 28));
+            TextView label = sectionLabel(row.name, sections.getChildCount() == 1 ? 6 : 28);
+            if (r == 0) {
+                // Heading with a quiet "Edit" button at its right end.
+                LinearLayout head = new LinearLayout(this);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                head.setLayoutParams(label.getLayoutParams());
+                label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                head.addView(label);
+                editCard = editButton();
+                head.addView(editCard, Ui.wrap());
+                sections.addView(head);
+            } else {
+                sections.addView(label);
+            }
             final int index = r;
             FavoriteGrid g = new FavoriteGrid(this, COLS, cardW, cardH, hGap, vGap, new FavoriteGrid.Listener() {
                 @Override public void onCardFocused(AppCard card) { focusApp(card); }
@@ -415,7 +426,6 @@ public class HomeActivity extends Activity {
                     appHints();
                 }
             });
-            if (r == rows.size() - 1) g.setTrailing(editCard);
             g.setItems(Prefs.rowApps(this, row));
             grids.add(g);
             sections.addView(g.view, Ui.wrap());
@@ -425,6 +435,29 @@ public class HomeActivity extends Activity {
                 sections.addView(empty, Ui.matchWrap());
             }
         }
+    }
+
+    private View editButton() {
+        TextView b = Ui.text(this, "Edit", 14, Ui.TEXT2, Ui.MEDIUM);
+        b.setCompoundDrawablePadding(Ui.dp(this, 6));
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(R.drawable.ic_edit, 16, Ui.TEXT2), null, null, null);
+        int h = Ui.dp(this, 14), v = Ui.dp(this, 6);
+        b.setPadding(h, v, h, v);
+        b.setFocusable(true);
+        b.setClickable(true);
+        GradientDrawable bg = Ui.round(0x00FFFFFF, Ui.dp(this, 16));
+        b.setBackground(bg);
+        b.setOnFocusChangeListener((x, f) -> {
+            bg.setColor(f ? 0xFFFFFFFF : 0x00FFFFFF);
+            b.setTextColor(f ? Ui.INK : Ui.TEXT2);
+            b.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(R.drawable.ic_edit, 16, f ? Ui.INK : Ui.TEXT2), null, null, null);
+            if (f) {
+                hero(x, "Edit Home screen", "Add, remove and arrange your apps");
+                Ui.setHints(hints, "OK", "Open");
+            }
+        });
+        b.setOnClickListener(x -> Nav.page(this, AppsActivity.class));
+        return b;
     }
 
     private void focusApp(AppCard card) {
@@ -464,7 +497,7 @@ public class HomeActivity extends Activity {
         }
         int idx = Integer.parseInt(key[1]);
         switch (key[0]) {
-            case "edit": editCard.requestFocus(); return;
+            case "edit": if (editCard != null) { editCard.requestFocus(); return; } break;
             case "now": if (nowCard.getVisibility() == View.VISIBLE) { nowCard.requestFocus(); return; } break;
             default:
                 if (key[0].startsWith("row")) {
@@ -619,6 +652,8 @@ public class HomeActivity extends Activity {
             }
             Bg.ui(() -> {
                 if (isDestroyed()) return;
+                // Only rebuild Home when the list actually changed.
+                if (l.sameAs(jf) && !mediaCards.isEmpty()) return;
                 jf = l;
                 refresh(true);
             });
@@ -648,10 +683,15 @@ public class HomeActivity extends Activity {
             if (i > 0) lp.leftMargin = hGap;
             row.addView(m, lp);
             mediaCards.add(m);
-            Bg.run(() -> {
-                Bitmap b = it.imageUrl == null ? null : Jellyfin.image(this, it.imageUrl, cardW);
-                if (b != null) Bg.ui(() -> m.setImage(b));
-            });
+            Bitmap cached = Jellyfin.cachedImage(it.imageUrl);
+            if (cached != null) {
+                m.setImage(cached);
+            } else {
+                Bg.run(() -> {
+                    Bitmap b = it.imageUrl == null ? null : Jellyfin.image(this, it.imageUrl, cardW);
+                    if (b != null) Bg.ui(() -> m.setImage(b));
+                });
+            }
         }
         sections.addView(row, Ui.wrap());
     }
@@ -675,27 +715,27 @@ public class HomeActivity extends Activity {
         try { if (cm != null) cm.unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) {}
     }
 
+    /** Last connection type seen, so a dropped connection shows the right icon in red. */
+    private boolean lastWired;
+
     private void showNetwork() {
         Network n = cm == null ? null : cm.getActiveNetwork();
         NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-        int icon, color = 0xFF66BB6A;   // green: connected
         String label;
+        int color;
+        if (caps != null) lastWired = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+        String kind = lastWired ? "Ethernet" : "Wi-Fi";
         if (caps == null) {
-            icon = R.drawable.ic_wifi_off; label = "Offline"; color = 0xFFEF5350;   // red
-        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-            icon = R.drawable.ic_ethernet; label = "Ethernet";
-        } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-            icon = R.drawable.ic_wifi; label = "Wi-Fi";
-            int sig = android.os.Build.VERSION.SDK_INT >= 29 ? caps.getSignalStrength() : Integer.MIN_VALUE;
-            if (sig != Integer.MIN_VALUE) label += sig > -60 ? " · strong" : sig > -72 ? " · good" : " · weak";
+            color = 0xFFEF5350;                       // red: not connected
+            label = kind + " · not connected";
+        } else if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            color = 0xFFFFB74D;                       // amber: connected, no internet
+            label = kind + " · connected, no internet";
         } else {
-            icon = R.drawable.ic_wifi; label = "Connected";
+            color = 0xFF66BB6A;                       // green: connected
+            label = kind + " · connected";
         }
-        if (caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-            label += " · no internet";
-            color = 0xFFFFB74D;   // amber
-        }
-        netIcon.setImageDrawable(Ui.tinted(this, icon, color));
+        netIcon.setImageDrawable(Ui.tinted(this, lastWired ? R.drawable.ic_net_wired : R.drawable.ic_net_wifi, color));
         netIcon.setContentDescription(label);
         netLabel.setText(label);
     }
@@ -746,6 +786,10 @@ public class HomeActivity extends Activity {
         backdrop.clear();
         heroKey = null;
         AppRepo.trimArtwork(null);
+        Jellyfin.trim();
+        // Images live outside the Java heap and are only freed when the collector runs; ask it
+        // to run now, once, so the memory goes back to the TV while an app is playing.
+        Runtime.getRuntime().gc();
     }
 
     // ---------------------------------------------------------------- hero
@@ -880,6 +924,17 @@ public class HomeActivity extends Activity {
             return super.dispatchKeyEvent(e);
         }
         for (FavoriteGrid g : grids) if (g.handleKey(e)) return true;
+        // The top buttons grow when focused, which confuses Android's own focus search, so
+        // Left/Right step through them in order here.
+        View f0 = getCurrentFocus();
+        int ti = topButtons.indexOf(f0);
+        if (ti >= 0 && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                int j = ti + (k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                if (j >= 0 && j < topButtons.size()) topButtons.get(j).requestFocus();
+            }
+            return true;
+        }
         // Remote shortcuts, when the Lumen service isn't handling them everywhere already.
         if (!HomeButtonService.enabled(this) && shortcuts.onKey(e)) return true;
         if (k == KeyEvent.KEYCODE_MENU) {
