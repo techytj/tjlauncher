@@ -53,6 +53,18 @@ Lumen → Settings → **Default launcher**:
 Android doesn't let an app change the default launcher silently, so every
 switch goes through the system prompt.
 
+### Home button override
+
+Lumen can take the Home button without any computer: Lumen → Settings → Default
+launcher → **Use Home button override**, then turn on **Lumen Home button** in the
+device's Accessibility settings. It's an accessibility service that catches the Home
+button and covers the stock launcher if it comes to the front. It only checks which app
+is in front; it never reads screen content. Turn it off in the same place to undo it.
+Other launchers that do the same (Projectivy, for example) are detected and pointed out,
+since two of them would fight over the button.
+
+### Turning the stock launcher off
+
 Some devices send the Home button to their stock launcher whatever the default is:
 the stock launcher declares a priority no installed app is allowed to match, so
 Android ignores the user's choice. NVIDIA SHIELD (Android TV Home) and Google TV

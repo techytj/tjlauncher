@@ -88,6 +88,47 @@ final class Launchers {
         return null;
     }
 
+    static boolean isStockLauncher(String pkg) {
+        for (String s : STOCK) if (s.equals(pkg)) return true;
+        return false;
+    }
+
+    static boolean accessibilityServiceEnabled(Context c, String flattened) {
+        String list = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (list == null) return false;
+        ComponentName want = ComponentName.unflattenFromString(flattened);
+        for (String item : list.split(":")) {
+            ComponentName cn = ComponentName.unflattenFromString(item);
+            if (cn != null && cn.equals(want)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Packages of other launchers that take over the Home button with an accessibility service
+     * (Projectivy and similar). They'd fight Lumen's override, so the user is told about them.
+     */
+    static List<String> otherHomeOverrides(Context c) {
+        List<String> out = new ArrayList<>();
+        String list = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (list == null) return out;
+        PackageManager pm = c.getPackageManager();
+        for (String item : list.split(":")) {
+            ComponentName cn = ComponentName.unflattenFromString(item);
+            if (cn == null) continue;
+            String pkg = cn.getPackageName();
+            if (pkg.equals(c.getPackageName()) || out.contains(pkg)) continue;
+            Intent home = homeIntent().setPackage(pkg);
+            if (!pm.queryIntentActivities(home, 0).isEmpty()) out.add(pkg);
+        }
+        return out;
+    }
+
+    /** Lumen answers Home, either as the default Home app or through its Home button override. */
+    static boolean lumenActsAsHome(Context c) {
+        return lumenIsHome(c) || HomeButtonService.enabled(c);
+    }
+
     static String disableCommand(String pkg) {
         return "adb shell pm disable-user --user 0 " + pkg;
     }
@@ -171,6 +212,7 @@ final class Launchers {
             Nav.toast(a, "No other launcher found");
             return;
         }
+        HomeButtonService.allowStockOnce();
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .setClassName(ri.activityInfo.packageName, ri.activityInfo.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

@@ -370,7 +370,7 @@ public class HomeActivity extends Activity implements FavoriteGrid.Listener {
             }
             return true;
         }
-        if (k == KeyEvent.KEYCODE_BACK && Launchers.lumenIsHome(this)) {
+        if (k == KeyEvent.KEYCODE_BACK && Launchers.lumenActsAsHome(this)) {
             // As the launcher there is nowhere to go back to: return to the start of the row.
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 gridScroll.smoothScrollTo(0, 0);

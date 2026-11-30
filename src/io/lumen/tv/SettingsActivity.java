@@ -182,32 +182,40 @@ public class SettingsActivity extends Activity {
     // ---------------------------------------------------------------- default launcher
 
     private String launcherStatus() {
+        List<String> rivals = Launchers.otherHomeOverrides(this);
+        if (!rivals.isEmpty() && !Launchers.lumenIsHome(this)) {
+            return Launchers.label(this, rivals.get(0)) + " is taking over the Home button · press for options";
+        }
         if (Launchers.lumenIsHome(this)) return "Lumen is your Home screen";
+        if (HomeButtonService.enabled(this)) return "Lumen takes the Home button (Home button override is on)";
         ResolveInfo over = Launchers.overriding(this);
         if (over != null) {
-            return Launchers.label(this, over.activityInfo.packageName) + " keeps the Home button · press for how to change it";
+            return Launchers.label(this, over.activityInfo.packageName) + " keeps the Home button · press for options";
         }
         return "Using " + Launchers.label(this, Launchers.currentPkg(this)) + " · press to switch";
     }
 
     /**
-     * The Default launcher options. Three cases: Lumen is Home; another launcher outranks Lumen
-     * so Android ignores the user's choice (it has to be turned off from a computer); or the
-     * user can simply pick in Android's prompt.
+     * The Default launcher options. Cases: Lumen is the Home app; Lumen's Home button override
+     * is on; another launcher outranks Lumen so Android ignores the user's choice (fixed with the
+     * override, or by turning that launcher off from a computer); or the user can simply pick in
+     * Android's prompt. Another launcher's own Home-button takeover (e.g. Projectivy) is pointed
+     * out in every case, since it would keep opening instead of Lumen.
      */
     private void showLauncherOptions() {
         List<OptionsSheet.Option> o = new ArrayList<>();
-        String sub;
+        StringBuilder sub = new StringBuilder();
         ResolveInfo over = Launchers.overriding(this);
         String off = Launchers.disabledStock(this);
+        boolean overrideOn = HomeButtonService.enabled(this);
 
         if (Launchers.lumenIsHome(this)) {
             if (off != null) {
                 String name = Launchers.label(this, off);
-                sub = "Lumen answers the Home button because " + name + " is turned off. To switch back, turn "
-                        + name + " on again from a computer:\n\n" + Launchers.enableCommand(off);
+                sub.append("Lumen answers the Home button because ").append(name).append(" is turned off. To switch back, turn ")
+                        .append(name).append(" on again from a computer:\n\n").append(Launchers.enableCommand(off));
             } else {
-                sub = "Lumen answers the Home button. Android asks you to confirm any change.";
+                sub.append("Lumen answers the Home button. Android asks you to confirm any change.");
                 if (!Launchers.others(this).isEmpty()) {
                     ResolveInfo stock = Launchers.stock(this);
                     String name = Launchers.label(this, stock.activityInfo.packageName);
@@ -216,26 +224,64 @@ public class SettingsActivity extends Activity {
                     o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + name, () -> Launchers.openStock(this)));
                 }
             }
+        } else if (overrideOn) {
+            sub.append("Lumen opens when you press Home, using its Home button override (an Accessibility setting). "
+                    + "Turn it off in Accessibility settings to go back to the device's normal Home button.");
+            o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Turn off Home button override", this::openOverrideSettings));
+            if (over != null) {
+                String name = Launchers.label(this, over.activityInfo.packageName);
+                o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + name, () -> Launchers.openStock(this)));
+            }
         } else if (over != null) {
             String pkg = over.activityInfo.packageName;
             String name = Launchers.label(this, pkg);
-            sub = (Launchers.lumenChosen(this) ? "You chose Lumen, but on" : "On") + " this device " + name
-                    + " always takes the Home button, whatever you choose. To use Lumen as your Home screen, turn "
-                    + name + " off from a computer:\n\n" + Launchers.disableCommand(pkg)
-                    + "\n\nNothing is uninstalled. To undo it:\n\n" + Launchers.enableCommand(pkg);
+            sub.append(Launchers.lumenChosen(this) ? "You chose Lumen, but on" : "On").append(" this device ").append(name)
+                    .append(" always takes the Home button, whatever you choose. Two ways round it:\n\n")
+                    .append("• Home button override: Lumen catches the Home button itself. You turn it on in Accessibility settings, and off again there.\n\n")
+                    .append("• Or turn ").append(name).append(" off from a computer:\n").append(Launchers.disableCommand(pkg))
+                    .append("\nNothing is uninstalled. To undo it:\n").append(Launchers.enableCommand(pkg));
+            o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use Home button override", this::explainOverride));
             o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + name, () -> Launchers.openStock(this)));
         } else {
             String cur = Launchers.label(this, Launchers.currentPkg(this));
-            sub = "The Home button opens " + cur + ". Android asks you to confirm any change, and you can switch back at any time.";
+            sub.append("The Home button opens ").append(cur).append(". Android asks you to confirm any change, and you can switch back at any time.");
             o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use Lumen as Home screen", () -> Launchers.requestLumen(this)));
             if (!Launchers.others(this).isEmpty()) {
                 o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + Launchers.label(this,
                         Launchers.stock(this).activityInfo.packageName), () -> Launchers.openStock(this)));
             }
         }
+
+        List<String> rivals = Launchers.otherHomeOverrides(this);
+        if (!rivals.isEmpty()) {
+            String names = Launchers.label(this, rivals.get(0)) + (rivals.size() > 1 ? " and others" : "");
+            sub.append("\n\n").append(names).append(" is also taking over the Home button through Accessibility settings, "
+                    + "so it may open instead of Lumen. Turn its Accessibility service off to stop it (the app stays installed).");
+            o.add(new OptionsSheet.Option(R.drawable.ic_tune, "Open Accessibility settings", this::openOverrideSettings));
+        }
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Close", () -> {}));
-        sheet = new OptionsSheet(this, root, scroll, "Default launcher", sub, null, o);
+        sheet = new OptionsSheet(this, root, scroll, "Default launcher", sub.toString(), null, o);
         sheet.show();
+    }
+
+    /** Explains the override before sending the user to Accessibility settings to turn it on. */
+    private void explainOverride() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(new OptionsSheet.Option(R.drawable.ic_tune, "Open Accessibility settings", () -> {
+            openOverrideSettings();
+            Nav.toast(this, "Choose “Lumen Home button” and turn it on");
+        }));
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Cancel", () -> {}));
+        sheet = new OptionsSheet(this, root, scroll, "Home button override",
+                "Android will ask you to allow \u201cLumen Home button\u201d as an Accessibility service and warn that it "
+                        + "can observe your actions. Lumen uses it only to catch the Home button and to see which app is "
+                        + "in front; it doesn't read anything on screen. You can turn it off in the same place at any time.",
+                null, o);
+        sheet.show();
+    }
+
+    private void openOverrideSettings() {
+        if (!HomeButtonService.openSettings(this)) Nav.toast(this, "Accessibility settings aren't available on this device");
     }
 
     private void confirmRebuild() {
