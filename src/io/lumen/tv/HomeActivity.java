@@ -51,7 +51,7 @@ public class HomeActivity extends Activity {
     private ValueAnimator accentAnim;
     private TextClock clock, date;
     private TextView heroTitle, heroSub, netLabel, audioLabel;
-    private ImageView netIcon;
+    private ImageView netIcon, vpnIcon;
     private LinearLayout hints;
     private ScrollView scroll;
     /** Small "Edit" / "Done" button at the end of the first app row's heading. */
@@ -329,6 +329,14 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams al = Ui.wrap();
         al.rightMargin = Ui.dp(this, 16);
         s.addView(audioLabel, al);
+        // VPN: a key (Android's own VPN symbol) just left of the network icon, only while one is on.
+        vpnIcon = new ImageView(this);
+        vpnIcon.setImageDrawable(Ui.tinted(this, R.drawable.ic_vpn, 0xFF4FC3F7));
+        vpnIcon.setContentDescription("VPN connected");
+        vpnIcon.setVisibility(View.GONE);
+        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
+        vl.rightMargin = Ui.dp(this, 10);
+        s.addView(vpnIcon, vl);
         // Network: just an icon, green when connected, amber without internet, red when offline.
         netIcon = new ImageView(this);
         s.addView(netIcon, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
@@ -880,15 +888,26 @@ public class HomeActivity extends Activity {
         @Override public void onLost(Network n) { Bg.ui(HomeActivity.this::showNetwork); }
         @Override public void onAvailable(Network n) { Bg.ui(HomeActivity.this::showNetwork); }
     };
+    /** VPNs coming and going, including ones that don't carry all traffic (not the default network). */
+    private final ConnectivityManager.NetworkCallback vpnCallback = new ConnectivityManager.NetworkCallback() {
+        @Override public void onLost(Network n) { Bg.ui(HomeActivity.this::showNetwork); }
+        @Override public void onAvailable(Network n) { Bg.ui(HomeActivity.this::showNetwork); }
+    };
 
     private void startNetwork() {
         cm = getSystemService(ConnectivityManager.class);
         try { cm.registerDefaultNetworkCallback(netCallback); } catch (RuntimeException ignored) {}
+        try {
+            cm.registerNetworkCallback(new android.net.NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), vpnCallback);
+        } catch (RuntimeException ignored) {}
         showNetwork();
     }
 
     private void stopNetwork() {
         try { if (cm != null) cm.unregisterNetworkCallback(netCallback); } catch (RuntimeException ignored) {}
+        try { if (cm != null) cm.unregisterNetworkCallback(vpnCallback); } catch (RuntimeException ignored) {}
     }
 
     /** Last connection type seen, so a dropped connection shows the right icon in red. */
@@ -897,6 +916,21 @@ public class HomeActivity extends Activity {
     private void showNetwork() {
         Network n = cm == null ? null : cm.getActiveNetwork();
         NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
+        // With a VPN on, the active network is the VPN; the icon and colour describe the real
+        // connection underneath it (Ethernet or Wi-Fi).
+        boolean vpn = false;
+        NetworkCapabilities under = null;
+        if (cm != null) {
+            for (Network x : cm.getAllNetworks()) {
+                NetworkCapabilities c = cm.getNetworkCapabilities(x);
+                if (c == null) continue;
+                if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) vpn = true;
+                else if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && (under == null || c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))) under = c;
+            }
+        }
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) caps = under;
+        vpnIcon.setVisibility(vpn ? View.VISIBLE : View.GONE);
         String label;
         int color;
         if (caps != null) lastWired = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
@@ -912,6 +946,7 @@ public class HomeActivity extends Activity {
             label = kind + " · connected";
         }
         netIcon.setImageDrawable(Ui.tinted(this, lastWired ? R.drawable.ic_net_wired : R.drawable.ic_net_wifi, color));
+        if (vpn) label += " · VPN on";
         netIcon.setContentDescription(label);
         netLabel.setText(label);
     }
