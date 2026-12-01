@@ -110,6 +110,12 @@ final class NowPlaying {
         return b;
     }
 
+    /** Whether the app says it can go back a track right now. */
+    static boolean canPrevious(MediaController m) {
+        PlaybackState s = m == null ? null : m.getPlaybackState();
+        return s != null && (s.getActions() & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0;
+    }
+
     static void toggle(MediaController m) {
         if (m == null) return;
         if (playing(m)) m.getTransportControls().pause(); else m.getTransportControls().play();

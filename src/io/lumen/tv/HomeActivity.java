@@ -666,6 +666,10 @@ public class HomeActivity extends Activity {
         if (nowCard == null) return;
         LinearLayout holder = (LinearLayout) nowCard;
         boolean hadFocus = holder.hasFocus();
+        // The card is rebuilt on every track change: remember which button had focus, so pressing
+        // Next (or Previous) again doesn't need the remote to find it first.
+        View was = holder.findFocus();
+        Object focusKey = was == null ? null : was.getTag();
         holder.removeAllViews();
         if (m == null) {
             holder.setVisibility(View.GONE);
@@ -726,18 +730,36 @@ public class HomeActivity extends Activity {
         main.setOnClickListener(v -> NowPlaying.toggle(playing));
         row.addView(main, Ui.wrap());
 
-        row.addView(roundButton(NowPlaying.playing(m) ? R.drawable.ic_pause : R.drawable.ic_play,
-                NowPlaying.playing(m) ? "Pause" : "Play", () -> NowPlaying.toggle(playing)), roundLp());
-        row.addView(roundButton(R.drawable.ic_next, "Next", () -> playing.getTransportControls().skipToNext()), roundLp());
-        row.addView(roundButton(R.drawable.ic_open, "Open " + (appName.isEmpty() ? "app" : appName), () -> {
+        if (NowPlaying.canPrevious(m)) {
+            row.addView(tagged("prev", roundButton(R.drawable.ic_prev, "Previous",
+                    () -> playing.getTransportControls().skipToPrevious())), roundLp());
+        }
+        View playPause = tagged("play", roundButton(NowPlaying.playing(m) ? R.drawable.ic_pause : R.drawable.ic_play,
+                NowPlaying.playing(m) ? "Pause" : "Play", () -> NowPlaying.toggle(playing)));
+        row.addView(playPause, roundLp());
+        row.addView(tagged("next", roundButton(R.drawable.ic_next, "Next",
+                () -> playing.getTransportControls().skipToNext())), roundLp());
+        row.addView(tagged("stop", roundButton(R.drawable.ic_stop, "Stop",
+                () -> playing.getTransportControls().stop())), roundLp());
+        row.addView(tagged("open", roundButton(R.drawable.ic_open, "Open " + (appName.isEmpty() ? "app" : appName), () -> {
             try {
                 if (playing.getSessionActivity() != null) { playing.getSessionActivity().send(); return; }
             } catch (Exception ignored) {}
             if (app != null) Nav.launch(this, app);
-        }), roundLp());
+        })), roundLp());
         holder.addView(row, Ui.wrap());
         nowCard = holder;
-        if (hadFocus) main.requestFocus();
+        if (hadFocus) {
+            View back = focusKey == null ? null : row.findViewWithTag(focusKey);
+            // Previous can vanish on the first track: land on Play/Pause beside it instead.
+            if (back == null && "prev".equals(focusKey)) back = playPause;
+            (back != null ? back : main).requestFocus();
+        }
+    }
+
+    private static View tagged(String key, View v) {
+        v.setTag(key);
+        return v;
     }
 
     private View roundButton(int icon, String label, Runnable run) {
