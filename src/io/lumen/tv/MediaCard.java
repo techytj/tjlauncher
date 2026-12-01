@@ -95,7 +95,7 @@ final class MediaCard extends FrameLayout {
     public void setPressed(boolean pressed) {
         boolean was = isPressed();
         super.setPressed(pressed);
-        if (was != pressed && pop != null) pop.apply(isFocused(), pressed, false);
+        if (was != pressed && pop != null) pop.pressed(pressed, isFocused(), false);
     }
 
     @Override

@@ -457,7 +457,7 @@ public class HomeActivity extends Activity {
                 @Override public void onCardFocused(AppCard card) { focusApp(card); }
                 @Override public void onCardClicked(AppCard card) {
                     // A beat before opening, so the card can spring back from the press.
-                    if (editing) lift(card, index); else card.postDelayed(() -> Nav.launch(HomeActivity.this, card.app), 110);
+                    if (editing) lift(card, index); else card.postDelayed(() -> Nav.launch(HomeActivity.this, card.app), CardPop.OPEN_DELAY_MS);
                 }
                 @Override public void onCardLongPressed(AppCard card) {
                     if (editing) removeFromHome(card, index); else showOptions(card, index);
@@ -815,7 +815,7 @@ public class HomeActivity extends Activity {
             });
             m.setOnClickListener(v -> m.postDelayed(() -> {
                 if (!Nav.start(this, Jellyfin.openIntent(it.id))) Nav.toast(this, "Couldn't open Jellyfin");
-            }, 110));
+            }, CardPop.OPEN_DELAY_MS));
             m.setOnLongClickListener(v -> {
                 showMediaOptions(m);
                 return true;

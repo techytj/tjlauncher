@@ -30,7 +30,13 @@ import android.view.animation.OvershootInterpolator;
 final class CardPop {
     private static final OvershootInterpolator POP = new OvershootInterpolator(1.3f);
     private static final long POP_MS = 240, PRESS_MS = 70, GLINT_MS = 600;
-    static final float FOCUSED = 1.1f, LIFTED = 1.13f, PRESSED = 1.03f;
+    /** A tap on OK lasts ~50 ms; the pushed-in look is held at least this long so it's seen. */
+    static final long MIN_PRESS_MS = 120;
+    /** How long a card waits after a click before opening, so press and spring-back show. */
+    static final long OPEN_DELAY_MS = MIN_PRESS_MS + 90;
+    static final float FOCUSED = 1.1f, LIFTED = 1.13f, PRESSED = 0.98f;
+    private long pressedAt;
+    private final Runnable release = () -> apply(true, false, false);
 
     private final View card, ring;
     private final float dp;
@@ -57,13 +63,26 @@ final class CardPop {
         card.setOutlineAmbientShadowColor(shadowColor);
     }
 
+    /** OK went down or up on the card (from its setPressed). */
+    void pressed(boolean down, boolean focused, boolean lifted) {
+        card.removeCallbacks(release);
+        if (down) {
+            pressedAt = android.os.SystemClock.uptimeMillis();
+            apply(focused, true, lifted);
+            return;
+        }
+        long held = android.os.SystemClock.uptimeMillis() - pressedAt;
+        if (focused && !lifted && held < MIN_PRESS_MS) card.postDelayed(release, MIN_PRESS_MS - held);
+        else apply(focused, false, lifted);
+    }
+
     /** Re-applies the look for the card's state; {@code lifted} is the move-mode state on Home. */
     void apply(boolean focused, boolean pressed, boolean lifted) {
         if (pressed && focused && !lifted) {
-            card.animate().scaleX(PRESSED).scaleY(PRESSED).translationY(0).translationZ(2 * dp)
+            card.animate().scaleX(PRESSED).scaleY(PRESSED).translationY(dp).translationZ(0)
                     .setDuration(PRESS_MS).setInterpolator(Ui.EASE).start();
             ring.animate().alpha(0.55f).setDuration(PRESS_MS).start();
-            liftTo(0.1f, PRESS_MS);
+            liftTo(0f, PRESS_MS);
             return;
         }
         boolean up = focused || lifted;
@@ -153,6 +172,7 @@ final class CardPop {
     }
 
     void focusChanged(boolean focused, boolean lifted) {
+        card.removeCallbacks(release);
         stopGlint();
         if (focused && !lifted) sweepGlint();
     }

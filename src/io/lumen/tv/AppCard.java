@@ -118,7 +118,7 @@ final class AppCard extends FrameLayout {
     public void setPressed(boolean pressed) {
         boolean was = isPressed();
         super.setPressed(pressed);
-        if (was != pressed && pop != null) applyState();
+        if (was != pressed && pop != null) pop.pressed(pressed, isFocused(), moving);
     }
 
     private void applyState() {
