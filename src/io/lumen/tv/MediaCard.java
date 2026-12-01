@@ -21,6 +21,7 @@ final class MediaCard extends FrameLayout {
     private final ImageView image;
     private final TextView fallback;
     private final View ring;
+    private final FrameLayout face;
     private final CardPop pop;
 
     MediaCard(Context c, Jellyfin.Item item, int w, int h) {
@@ -34,8 +35,10 @@ final class MediaCard extends FrameLayout {
         setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
         });
-        setClipToOutline(true);
-        setBackgroundColor(0xFF1A1D24);
+        // The face holds the artwork, clipped to rounded corners; the card itself stays unclipped
+        // so its drop shadow can fall outside it.
+        face = CardPop.face(this, radius);
+        face.setBackgroundColor(0xFF1A1D24);
         setElevation(Ui.dp(c, 2));
 
         fallback = Ui.text(c, item.title, 14, Ui.TEXT2, Ui.MEDIUM);
@@ -44,29 +47,29 @@ final class MediaCard extends FrameLayout {
         fallback.setEllipsize(TextUtils.TruncateAt.END);
         int p = Ui.dp(c, 10);
         fallback.setPadding(p, p, p, p);
-        addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        face.addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         image = new ImageView(c);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        addView(image, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        face.addView(image, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         if (item.progress > 0.01) {
             View track = new View(c);
             track.setBackgroundColor(0x66000000);
-            addView(track, new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, 4), Gravity.BOTTOM));
+            face.addView(track, new LayoutParams(LayoutParams.MATCH_PARENT, Ui.dp(c, 4), Gravity.BOTTOM));
             View bar = new View(c);
             bar.setBackgroundColor(0xFFAA5CC3); // Jellyfin purple
-            addView(bar, new LayoutParams(Math.max(Ui.dp(c, 4), (int) (w * item.progress)), Ui.dp(c, 4), Gravity.BOTTOM));
+            face.addView(bar, new LayoutParams(Math.max(Ui.dp(c, 4), (int) (w * item.progress)), Ui.dp(c, 4), Gravity.BOTTOM));
         }
 
         ring = new View(c);
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(radius);
         g.setStroke(Ui.dp(c, 3), 0xFFFFFFFF);
-        ring.setBackground(g);
+        ring.setBackground(CardPop.ring(this, g, radius));
         ring.setAlpha(0f);
-        addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        pop = new CardPop(this, ring, 0xFFAA5CC3); // shadow in Jellyfin purple
+        face.addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        pop = new CardPop(this, ring, 0xFFAA5CC3, radius); // shadow in Jellyfin purple
     }
 
     /** A copy of the thumbnail for the options panel, or null if it hasn't loaded. */
@@ -99,5 +102,11 @@ final class MediaCard extends FrameLayout {
     protected void dispatchDraw(android.graphics.Canvas canvas) {
         super.dispatchDraw(canvas);
         pop.draw(canvas);
+    }
+
+    @Override
+    protected void onDraw(android.graphics.Canvas canvas) {
+        pop.drawShadow(canvas);
+        super.onDraw(canvas);
     }
 }

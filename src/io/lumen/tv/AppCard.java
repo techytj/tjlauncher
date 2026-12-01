@@ -22,6 +22,7 @@ import android.widget.TextView;
 final class AppCard extends FrameLayout {
     final AppInfo app;
     private final View ring;
+    private final FrameLayout face;
     private final GradientDrawable ringBg;
     private final ImageView badge;
     private final int radius;
@@ -41,18 +42,20 @@ final class AppCard extends FrameLayout {
                 o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
             }
         });
-        setClipToOutline(true);
+        // The face holds the artwork, clipped to rounded corners; the card itself stays unclipped
+        // so its drop shadow can fall outside it.
+        face = CardPop.face(this, radius);
         setElevation(Ui.dp(c, 2));
 
         Drawable banner = app.newBanner();
         if (banner != null) {
-            setBackgroundColor(0xFF1A1D24);
+            face.setBackgroundColor(0xFF1A1D24);
             ImageView iv = new ImageView(c);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setImageDrawable(banner);
-            addView(iv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            face.addView(iv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         } else {
-            setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            face.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     new int[]{Ui.shade(app.accent(), 0.62f), Ui.shade(app.accent(), 0.26f)}));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
@@ -68,7 +71,7 @@ final class AppCard extends FrameLayout {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w - Ui.dp(c, 16), LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Ui.dp(c, 8);
             col.addView(t, lp);
-            addView(col, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            face.addView(col, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
 
         badge = new ImageView(c);
@@ -79,17 +82,17 @@ final class AppCard extends FrameLayout {
         badge.setVisibility(GONE);
         LayoutParams blp = new LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22), Gravity.TOP | Gravity.END);
         blp.topMargin = blp.rightMargin = Ui.dp(c, 6);
-        addView(badge, blp);
+        face.addView(badge, blp);
 
         ring = new View(c);
         ringBg = new GradientDrawable();
         ringBg.setCornerRadius(radius);
         ringBg.setColor(0);
         ringBg.setStroke(Ui.dp(c, 3), 0xFFFFFFFF);
-        ring.setBackground(ringBg);
+        ring.setBackground(CardPop.ring(this, ringBg, radius));
         ring.setAlpha(0f);
-        addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        pop = new CardPop(this, ring, app.accent());
+        face.addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        pop = new CardPop(this, ring, app.accent(), radius);
     }
 
     void setPinned(boolean pinned) {
@@ -126,5 +129,11 @@ final class AppCard extends FrameLayout {
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
         pop.draw(canvas);
+    }
+
+    @Override
+    protected void onDraw(android.graphics.Canvas canvas) {
+        pop.drawShadow(canvas);
+        super.onDraw(canvas);
     }
 }
