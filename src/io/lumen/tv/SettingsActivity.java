@@ -6,12 +6,15 @@ import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,8 +79,25 @@ public class SettingsActivity extends Activity {
         tileW = (usable - (COLS - 1) * gap) / COLS;
         tileH = Ui.dp(this, 118);
 
-        col.addView(Ui.text(this, "Settings", 34, Ui.TEXT, Ui.MEDIUM), Ui.gutter(this, 0));
-        col.addView(Ui.text(this, deviceLine(), 15, Ui.TEXT2, Ui.REGULAR), Ui.gutter(this, 8));
+        // Header: the TechyTJ chip logo beside the page title.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72));
+        logoLp.rightMargin = Ui.dp(this, 20);
+        header.addView(logo, logoLp);
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.addView(Ui.text(this, "Settings", 34, Ui.TEXT, Ui.MEDIUM));
+        TextView device0 = Ui.text(this, deviceLine(), 15, Ui.TEXT2, Ui.REGULAR);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = Ui.dp(this, 4);
+        titles.addView(device0, dlp);
+        header.addView(titles);
+        col.addView(header, Ui.gutter(this, 0));
 
         List<View> device = new ArrayList<>();
         add(device, tile(R.drawable.ic_tune, "All settings", "Includes Display & Sound and Accounts & Sign-in", true,
