@@ -169,7 +169,7 @@ public class AppsActivity extends Activity implements FavoriteGrid.Listener {
                 label.setTextColor(f ? Ui.TEXT : Ui.TEXT2);
                 label.setTypeface(f ? Ui.MEDIUM : Ui.REGULAR);
             });
-            card.setOnClickListener(v -> Nav.launch(this, a));
+            card.setOnClickListener(v -> card.postDelayed(() -> Nav.launch(this, a), 110));
             card.setOnLongClickListener(v -> {
                 showGridOptions(card);
                 return true;

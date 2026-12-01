@@ -456,7 +456,8 @@ public class HomeActivity extends Activity {
             FavoriteGrid g = new FavoriteGrid(this, COLS, cardW, cardH, hGap, vGap, new FavoriteGrid.Listener() {
                 @Override public void onCardFocused(AppCard card) { focusApp(card); }
                 @Override public void onCardClicked(AppCard card) {
-                    if (editing) lift(card, index); else Nav.launch(HomeActivity.this, card.app);
+                    // A beat before opening, so the card can spring back from the press.
+                    if (editing) lift(card, index); else card.postDelayed(() -> Nav.launch(HomeActivity.this, card.app), 110);
                 }
                 @Override public void onCardLongPressed(AppCard card) {
                     if (editing) removeFromHome(card, index); else showOptions(card, index);
