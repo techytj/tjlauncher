@@ -24,6 +24,8 @@ import java.util.function.Consumer;
  */
 final class KeyboardDialog {
     private static final String[] LETTERS = {"1234567890", "qwertyuiop", "asdfghjkl:", "zxcvbnm./-"};
+    /** What each key gives with Shift, as on a US keyboard (capitals, and the symbols above the numbers). */
+    private static final String[] SHIFTED = {"!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL;", "ZXCVBNM>?_"};
 
     private final Activity a;
     private final Dialog d;
@@ -64,7 +66,9 @@ final class KeyboardDialog {
             keys[r] = new TextView[LETTERS[r].length()];
             for (int i = 0; i < LETTERS[r].length(); i++) {
                 final int rr = r, ii = i;
-                TextView k = key(String.valueOf(LETTERS[r].charAt(i)), () -> type(label(rr, ii)));
+                TextView k = key(String.valueOf(LETTERS[r].charAt(i)), () -> press(rr, ii, upper));
+                // Hold OK: the Shift version of this key, like holding Shift on a keyboard.
+                k.setOnLongClickListener(v -> { press(rr, ii, !upper); return true; });
                 keys[r][i] = k;
                 row.addView(k, keyLp(1));
             }
@@ -84,7 +88,7 @@ final class KeyboardDialog {
         last.addView(ok, keyLp(2));
         panel.addView(last, Ui.matchWrap());
 
-        TextView help = Ui.text(a, "OK types · BACK cancels", 13, Ui.TEXT3, Ui.REGULAR);
+        TextView help = Ui.text(a, "OK types · Hold OK for capitals and symbols · BACK cancels", 13, Ui.TEXT3, Ui.REGULAR);
         help.setGravity(Gravity.END);
         LinearLayout.LayoutParams hl = Ui.matchWrap();
         hl.topMargin = Ui.dp(a, 12);
@@ -117,13 +121,18 @@ final class KeyboardDialog {
     }
 
     private String label(int r, int i) {
-        String s = String.valueOf(LETTERS[r].charAt(i));
-        return upper ? s.toUpperCase() : s;
+        return String.valueOf((upper ? SHIFTED : LETTERS)[r].charAt(i));
+    }
+
+    /** A key on the grid, plain or shifted. The Shift key lasts for one key, like phone keyboards. */
+    private void press(int r, int i, boolean shifted) {
+        text.append((shifted ? SHIFTED : LETTERS)[r].charAt(i));
+        if (upper) shift();
+        show();
     }
 
     private void type(String s) {
         text.append(s);
-        if (upper && Character.isLetter(s.charAt(0))) shift(); // one capital, like phone keyboards
         show();
     }
 
