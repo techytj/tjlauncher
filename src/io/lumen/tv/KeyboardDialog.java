@@ -88,6 +88,7 @@ final class KeyboardDialog {
         });
         last.addView(ok, keyLp(2));
         wrapAround(last);
+        wrapTopBottom(keys[0], last);
         panel.addView(last, Ui.matchWrap());
 
         TextView help = Ui.text(a, "OK types · Hold OK for capitals and symbols · BACK cancels", 13, Ui.TEXT3, Ui.REGULAR);
@@ -176,6 +177,33 @@ final class KeyboardDialog {
         end.setId(View.generateViewId());
         first.setNextFocusLeftId(end.getId());
         end.setNextFocusRightId(first.getId());
+    }
+
+    /**
+     * UP on the number row goes to the bottom row and DOWN on the bottom row goes to the number
+     * row, landing on the key that sits in the same place across the keyboard.
+     */
+    private static void wrapTopBottom(TextView[] top, LinearLayout bottom) {
+        int n = bottom.getChildCount();
+        float[] end = new float[n];
+        float total = 0;
+        for (int b = 0; b < n; b++) {
+            total += ((LinearLayout.LayoutParams) bottom.getChildAt(b).getLayoutParams()).weight;
+            end[b] = total;
+        }
+        for (View v : top) if (v.getId() == View.NO_ID) v.setId(View.generateViewId());
+        for (int b = 0; b < n; b++) if (bottom.getChildAt(b).getId() == View.NO_ID) bottom.getChildAt(b).setId(View.generateViewId());
+        for (int t = 0; t < top.length; t++) {
+            float mid = (t + 0.5f) / top.length * total;
+            int b = 0;
+            while (b < n - 1 && mid > end[b]) b++;
+            top[t].setNextFocusUpId(bottom.getChildAt(b).getId());
+        }
+        for (int b = 0; b < n; b++) {
+            float mid = ((b == 0 ? 0 : end[b - 1]) + end[b]) / 2 / total;
+            int t = Math.min(top.length - 1, (int) (mid * top.length));
+            bottom.getChildAt(b).setNextFocusDownId(top[t].getId());
+        }
     }
 
     private LinearLayout.LayoutParams keyLp(float weight) {
