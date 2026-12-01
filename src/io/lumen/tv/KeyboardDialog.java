@@ -72,6 +72,7 @@ final class KeyboardDialog {
                 keys[r][i] = k;
                 row.addView(k, keyLp(1));
             }
+            wrapAround(row);
             panel.addView(row, Ui.matchWrap());
         }
         LinearLayout last = new LinearLayout(a);
@@ -86,6 +87,7 @@ final class KeyboardDialog {
             done.accept(v);
         });
         last.addView(ok, keyLp(2));
+        wrapAround(last);
         panel.addView(last, Ui.matchWrap());
 
         TextView help = Ui.text(a, "OK types · Hold OK for capitals and symbols · BACK cancels", 13, Ui.TEXT3, Ui.REGULAR);
@@ -163,6 +165,17 @@ final class KeyboardDialog {
         });
         k.setOnClickListener(v -> run.run());
         return k;
+    }
+
+    /** LEFT on a row's first key goes to its last key, and RIGHT on the last key to the first. */
+    private static void wrapAround(LinearLayout row) {
+        int n = row.getChildCount();
+        if (n < 2) return;
+        View first = row.getChildAt(0), end = row.getChildAt(n - 1);
+        first.setId(View.generateViewId());
+        end.setId(View.generateViewId());
+        first.setNextFocusLeftId(end.getId());
+        end.setNextFocusRightId(first.getId());
     }
 
     private LinearLayout.LayoutParams keyLp(float weight) {
