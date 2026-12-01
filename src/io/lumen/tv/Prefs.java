@@ -143,6 +143,24 @@ final class Prefs {
         saveRows(c, rows);
     }
 
+    /**
+     * Saves every row at once after apps were moved between rows. {@code shown} is each row's
+     * apps in display order; pinned apps that are temporarily missing stay in their row, at the end.
+     */
+    static void saveLayout(Context c, List<List<AppInfo>> shown) {
+        List<Row> rows = rows(c);
+        List<String> placed = new ArrayList<>();
+        for (List<AppInfo> l : shown) for (AppInfo a : l) placed.add(a.pkg);
+        for (int i = 0; i < rows.size() && i < shown.size(); i++) {
+            List<String> pkgs = new ArrayList<>();
+            for (AppInfo a : shown.get(i)) pkgs.add(a.pkg);
+            for (String p : rows.get(i).pkgs) if (!placed.contains(p) && !pkgs.contains(p)) pkgs.add(p);
+            rows.get(i).pkgs.clear();
+            rows.get(i).pkgs.addAll(pkgs);
+        }
+        saveRows(c, rows);
+    }
+
     /** Saves the order of all Home apps when they're shown as one list (single-row layouts). */
     static void saveOrder(Context c, List<AppInfo> apps) {
         if (rows(c).size() == 1) saveOrder(c, 0, apps);

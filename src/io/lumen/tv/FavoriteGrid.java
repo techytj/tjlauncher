@@ -17,15 +17,16 @@ import java.util.Map;
 
 /**
  * Home apps laid out in rows (scrolls vertically inside whatever ScrollView holds it), with an
- * optional trailing tile and a "move" mode: the lifted card follows the D-pad in all four
- * directions while the others slide out of its way; OK or Back drops it.
+ * optional trailing tile. HomeActivity moves a lifted card around with {@link #moveTo} (the others
+ * slide out of its way) and between rows with {@link #take} and {@link #put}.
  */
 final class FavoriteGrid {
     interface Listener {
         void onCardFocused(AppCard card);
         void onCardClicked(AppCard card);
         void onCardLongPressed(AppCard card);
-        void onMoved(List<AppInfo> order);
+        /** After a move started with {@link #startMove} (All apps page); Home does its own. */
+        default void onMoved(List<AppInfo> order) {}
     }
 
     final LinearLayout view;
@@ -135,53 +136,70 @@ final class FavoriteGrid {
         return cells.get(Math.max(0, Math.min(i, cells.size() - 1))).requestFocus();
     }
 
+    int cols() { return cols; }
+
     boolean isMoving() { return moving != null; }
 
+    /** Lifts {@code card} to move it within this grid with the D-pad; OK or Back drops it. */
     void startMove(AppCard card) {
         moving = card;
         card.requestFocus();
         card.setMoving(true);
     }
 
-    /** Consumes keys while a card is lifted. */
+    /** Consumes keys while a card is lifted with {@link #startMove}. */
     boolean handleKey(KeyEvent e) {
         if (moving == null) return false;
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        int i = items.indexOf(moving.app);
         switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (down) moveBy(-1);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (down) moveBy(1);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (down) moveBy(-cols);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (down) moveBy(cols);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_NUMPAD_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_LEFT: if (down) moveTo(moving, i - 1); return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: if (down) moveTo(moving, i + 1); return true;
+            case KeyEvent.KEYCODE_DPAD_UP: if (down) moveTo(moving, i - cols); return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: if (down) moveTo(moving, i + cols); return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
             case KeyEvent.KEYCODE_BACK:
-                if (!down) endMove();
+                if (!down) {
+                    AppCard m = moving;
+                    moving = null;
+                    m.setMoving(false);
+                    listener.onMoved(new ArrayList<>(items));
+                }
                 return true;
             default:
                 return false;
         }
     }
 
-    private void moveBy(int d) {
-        int i = items.indexOf(moving.app);
-        int j = Math.max(0, Math.min(items.size() - 1, i + d));
+    /** Takes {@code card} out of this row, keeping the view so it can be put in another row. */
+    void take(AppCard card) {
+        items.remove(card.app);
+        cards.remove(card.app);
+        layout();
+    }
+
+    /** Puts a card taken from another row in at {@code index} (clamped). */
+    void put(AppCard card, int index) {
+        if (card.getParent() instanceof ViewGroup) ((ViewGroup) card.getParent()).removeView(card);
+        card.setTranslationX(0);
+        card.setTranslationY(0);
+        items.add(Math.max(0, Math.min(index, items.size())), card.app);
+        cards.put(card.app, card);
+        layout();
+    }
+
+    /** Moves {@code card} to position {@code j} in this row, sliding the others out of its way. */
+    void moveTo(AppCard card, int j) {
+        int i = items.indexOf(card.app);
+        j = Math.max(0, Math.min(items.size() - 1, j));
         if (i < 0 || j == i) return;
 
         // Remember where every tile is on screen now, re-flow, then slide each from old to new.
         Map<View, int[]> before = new IdentityHashMap<>();
         for (View v : cells()) before.put(v, pos(v, true));
         items.add(j, items.remove(i));
-        final AppCard m = moving;
+        final AppCard m = card;
         layout();
         m.requestFocus();
         view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
@@ -197,11 +215,16 @@ final class FavoriteGrid {
                             PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, dy, 0f))
                             .setDuration(220).start();
                 }
-                int margin = vGap * 2;
-                m.requestRectangleOnScreen(new Rect(-hGap, -margin, m.getWidth() + hGap, m.getHeight() + margin), false);
+                reveal(m);
                 return true;
             }
         });
+    }
+
+    /** Scrolls so {@code card} and a little room around it are on screen. */
+    void reveal(View card) {
+        int margin = vGap * 2;
+        card.requestRectangleOnScreen(new Rect(-hGap, -margin, card.getWidth() + hGap, card.getHeight() + margin), false);
     }
 
     private int[] pos(View v, boolean withTranslation) {
@@ -211,12 +234,5 @@ final class FavoriteGrid {
         int tx = withTranslation ? Math.round(v.getTranslationX()) : 0;
         int ty = withTranslation ? Math.round(v.getTranslationY()) : 0;
         return new int[]{r.left + tx, r.top + ty};
-    }
-
-    private void endMove() {
-        AppCard m = moving;
-        moving = null;
-        m.setMoving(false);
-        listener.onMoved(new ArrayList<>(items));
     }
 }

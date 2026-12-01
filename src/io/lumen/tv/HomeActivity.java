@@ -54,8 +54,20 @@ public class HomeActivity extends Activity {
     private ImageView netIcon;
     private LinearLayout hints;
     private ScrollView scroll;
-    /** Small "Edit" button at the end of the first app row's heading. */
-    private View editCard;
+    /** Small "Edit" / "Done" button at the end of the first app row's heading. */
+    private TextView editCard;
+    /** "Add apps" button beside it, shown while editing. */
+    private View addAppsCard;
+    /**
+     * Edit mode: OK picks an app up, the D-pad carries it anywhere (across rows too), OK drops it;
+     * Hold OK removes it from Home; Back or Done leaves edit mode.
+     */
+    private boolean editing;
+    /** The app being carried, and the row it's in now; null when nothing is lifted. */
+    private AppCard lifted;
+    private int liftedRow;
+    /** Each row's "Empty row" note (null if none), parallel to {@link #grids}. */
+    private final List<View> emptyNotes = new ArrayList<>();
     private OptionsSheet sheet;
     private Object heroKey;
     private int repoVersion = -1;
@@ -145,6 +157,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        if (lifted != null) drop();
         nowPlaying.stop();
         stopNetwork();
         Bg.MAIN.removeCallbacks(audioPoll);
@@ -349,7 +362,9 @@ public class HomeActivity extends Activity {
     }
 
     private void appHints() {
-        Ui.setHints(hints, "OK", "Open", "HOLD OK", "Options");
+        if (lifted != null) Ui.setHints(hints, "◀ ▲ ▼ ▶", "Move", "OK", "Place");
+        else if (editing) Ui.setHints(hints, "OK", "Move", "HOLD OK", "Remove", "BACK", "Done");
+        else Ui.setHints(hints, "OK", "Open", "HOLD OK", "Options");
     }
 
     private TextView sectionLabel(String text, int topDp) {
@@ -395,6 +410,7 @@ public class HomeActivity extends Activity {
     private void rebuild(List<Prefs.Row> rows) {
         sections.removeAllViews();
         grids.clear();
+        emptyNotes.clear();
         mediaCards.clear();
         shownRows = rows;
 
@@ -416,7 +432,13 @@ public class HomeActivity extends Activity {
                 head.setLayoutParams(label.getLayoutParams());
                 label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 head.addView(label);
-                editCard = editButton();
+                addAppsCard = headButton(R.drawable.ic_add, "Add apps", "Add apps to Home",
+                        "Choose apps from All apps", () -> Nav.page(this, AppsActivity.class));
+                addAppsCard.setVisibility(editing ? View.VISIBLE : View.GONE);
+                LinearLayout.LayoutParams alp = Ui.wrap();
+                alp.rightMargin = Ui.dp(this, 8);
+                head.addView(addAppsCard, alp);
+                editCard = headButton(R.drawable.ic_edit, editing ? "Done" : "Edit", null, null, () -> setEditing(!editing));
                 head.addView(editCard, Ui.wrap());
                 sections.addView(head);
             } else {
@@ -425,28 +447,29 @@ public class HomeActivity extends Activity {
             final int index = r;
             FavoriteGrid g = new FavoriteGrid(this, COLS, cardW, cardH, hGap, vGap, new FavoriteGrid.Listener() {
                 @Override public void onCardFocused(AppCard card) { focusApp(card); }
-                @Override public void onCardClicked(AppCard card) { Nav.launch(HomeActivity.this, card.app); }
-                @Override public void onCardLongPressed(AppCard card) { showOptions(card, index); }
-                @Override public void onMoved(List<AppInfo> order) {
-                    Prefs.saveOrder(HomeActivity.this, index, order);
-                    appHints();
+                @Override public void onCardClicked(AppCard card) {
+                    if (editing) lift(card, index); else Nav.launch(HomeActivity.this, card.app);
+                }
+                @Override public void onCardLongPressed(AppCard card) {
+                    if (editing) removeFromHome(card, index); else showOptions(card, index);
                 }
             });
             g.setItems(Prefs.rowApps(this, row));
             grids.add(g);
             sections.addView(g.view, Ui.wrap());
-            if (g.items().isEmpty() && r != rows.size() - 1) {
-                TextView empty = Ui.text(this, "Empty row · add apps from All apps, or move one here with Hold OK → Move to row",
-                        13, Ui.TEXT3, Ui.REGULAR);
-                sections.addView(empty, Ui.matchWrap());
-            }
+            TextView empty = Ui.text(this, "Empty row · press Edit, pick an app up with OK and carry it here",
+                    13, Ui.TEXT3, Ui.REGULAR);
+            empty.setVisibility(g.items().isEmpty() ? View.VISIBLE : View.GONE);
+            sections.addView(empty, Ui.matchWrap());
+            emptyNotes.add(empty);
         }
     }
 
-    private View editButton() {
-        TextView b = Ui.text(this, "Edit", 14, Ui.TEXT2, Ui.MEDIUM);
+    /** A quiet pill button for the first row's heading (Edit / Done, Add apps). */
+    private TextView headButton(int icon, String text, String heroTitle, String heroSub, Runnable click) {
+        TextView b = Ui.text(this, text, 14, Ui.TEXT2, Ui.MEDIUM);
         b.setCompoundDrawablePadding(Ui.dp(this, 6));
-        b.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(R.drawable.ic_edit, 16, Ui.TEXT2), null, null, null);
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(icon, 16, Ui.TEXT2), null, null, null);
         int h = Ui.dp(this, 14), v = Ui.dp(this, 6);
         b.setPadding(h, v, h, v);
         b.setFocusable(true);
@@ -456,18 +479,117 @@ public class HomeActivity extends Activity {
         b.setOnFocusChangeListener((x, f) -> {
             bg.setColor(f ? 0xFFFFFFFF : 0x00FFFFFF);
             b.setTextColor(f ? Ui.INK : Ui.TEXT2);
-            b.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(R.drawable.ic_edit, 16, f ? Ui.INK : Ui.TEXT2), null, null, null);
+            b.setCompoundDrawablesRelativeWithIntrinsicBounds(sized(icon, 16, f ? Ui.INK : Ui.TEXT2), null, null, null);
             if (f) {
-                hero(x, "Edit Home screen", "Add, remove and arrange your apps");
+                if (heroTitle != null) hero(x, heroTitle, heroSub);
+                else if (editing) hero(x, "Done editing", "Back to opening apps with OK");
+                else hero(x, "Edit Home screen", "Move apps anywhere, between rows, or remove them");
                 Ui.setHints(hints, "OK", "Open");
             }
         });
-        b.setOnClickListener(x -> Nav.page(this, AppsActivity.class));
+        b.setOnClickListener(x -> click.run());
         return b;
     }
 
+    // ---------------------------------------------------------------- edit mode
+
+    private void setEditing(boolean on) {
+        if (lifted != null) drop();
+        editing = on;
+        if (editCard != null) {
+            editCard.setText(on ? "Done" : "Edit");
+            heroKey = null;
+            if (editCard.isFocused()) editCard.getOnFocusChangeListener().onFocusChange(editCard, true);
+        }
+        if (addAppsCard != null) addAppsCard.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) {
+            // Start on the first app so OK picks it up straight away.
+            for (FavoriteGrid g : grids) if (!g.items().isEmpty()) { g.cell(0).requestFocus(); break; }
+            Nav.toast(this, "Editing Home · OK picks an app up · Hold OK removes it · Back when done");
+        }
+        View f = getCurrentFocus();
+        if (f instanceof AppCard) appHints();
+    }
+
+    private void lift(AppCard card, int row) {
+        lifted = card;
+        liftedRow = row;
+        card.requestFocus();
+        card.setMoving(true);
+        hero(card, card.app.label, "Carry it with the arrows, across rows too · OK to place it");
+        appHints();
+    }
+
+    /** Arrow keys while an app is lifted: within its row, or on into the row above or below. */
+    private void carry(int key) {
+        FavoriteGrid g = grids.get(liftedRow);
+        int cols = g.cols(), n = g.items().size(), i = g.items().indexOf(lifted.app);
+        int line = i / cols, col = i % cols, lastLine = (n - 1) / cols;
+        switch (key) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (i > 0) g.moveTo(lifted, i - 1);
+                else if (liftedRow > 0) carryTo(liftedRow - 1, Integer.MAX_VALUE);
+                break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (i < n - 1) g.moveTo(lifted, i + 1);
+                else if (liftedRow < grids.size() - 1) carryTo(liftedRow + 1, 0);
+                break;
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (line > 0) g.moveTo(lifted, i - cols);
+                else if (liftedRow > 0) {
+                    int m = grids.get(liftedRow - 1).items().size();
+                    int lastStart = m == 0 ? 0 : ((m - 1) / cols) * cols;
+                    carryTo(liftedRow - 1, lastStart + col);
+                }
+                break;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (line < lastLine) g.moveTo(lifted, Math.min(i + cols, n - 1));
+                else if (liftedRow < grids.size() - 1) carryTo(liftedRow + 1, col);
+                break;
+        }
+    }
+
+    private void carryTo(int row, int index) {
+        AppCard card = lifted;
+        grids.get(liftedRow).take(card);
+        emptyNotes.get(liftedRow).setVisibility(grids.get(liftedRow).items().isEmpty() ? View.VISIBLE : View.GONE);
+        FavoriteGrid to = grids.get(row);
+        to.put(card, index);
+        emptyNotes.get(row).setVisibility(View.GONE);
+        liftedRow = row;
+        card.requestFocus();
+        card.setMoving(true);
+        card.post(() -> to.reveal(card));
+    }
+
+    /** Puts the lifted app down and saves where every app now is. */
+    private void drop() {
+        AppCard card = lifted;
+        lifted = null;
+        card.setMoving(false);
+        List<List<AppInfo>> layout = new ArrayList<>();
+        for (FavoriteGrid g : grids) layout.add(new ArrayList<>(g.items()));
+        Prefs.saveLayout(this, layout);
+        if (Prefs.sortByUsage(this)) {
+            // A hand-made order only sticks with Home order set to your own order.
+            Prefs.setSortByUsage(this, false);
+            Nav.toast(this, "Home order is now your own order (was Most used)");
+        }
+        refresh(true);
+        appHints();
+    }
+
+    private void removeFromHome(AppCard card, int rowIndex) {
+        int i = grids.get(rowIndex).indexOf(card);
+        Prefs.remove(this, card.app.pkg);
+        refresh(true);
+        if (rowIndex < grids.size() && !grids.get(rowIndex).items().isEmpty()) grids.get(rowIndex).focusIndex(i);
+        Nav.toast(this, card.app.label + " removed from Home · add it back with Add apps");
+    }
+
     private void focusApp(AppCard card) {
-        hero(card, card.app.label, Taglines.of(card.app.pkg));
+        if (lifted == card) hero(card, card.app.label, "Carry it with the arrows, across rows too · OK to place it");
+        else hero(card, card.app.label, editing ? "OK to move it · Hold OK to remove it from Home" : Taglines.of(card.app.pkg));
         backdrop.setBitmap(card.app.soft());
         tint(card.app.accent());
         appHints();
@@ -829,7 +951,7 @@ public class HomeActivity extends Activity {
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level < TRIM_MEMORY_UI_HIDDEN || sections.getChildCount() == 0) return;
-        for (FavoriteGrid g : grids) if (g.isMoving()) return;
+        if (lifted != null) return;
         String[] key = focusKey();
         if (key != null) { restoreKey = key[0]; restoreIdx = Integer.parseInt(key[1]); }
         sections.removeAllViews();
@@ -915,19 +1037,11 @@ public class HomeActivity extends Activity {
         FavoriteGrid g = grids.get(rowIndex);
         List<OptionsSheet.Option> o = new ArrayList<>();
         o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open", () -> Nav.launch(this, a)));
-        if (!Prefs.sortByUsage(this) && g.items().size() > 1) {
-            o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> {
-                g.startMove(card);
-                Ui.setHints(hints, "◀ ▲ ▼ ▶", "Move", "OK", "Place");
-            }));
+        if (g.items().size() > 1 || grids.size() > 1) {
+            o.add(new OptionsSheet.Option(R.drawable.ic_move, "Move", () -> lift(card, rowIndex)));
         }
         o.add(new OptionsSheet.Option(R.drawable.ic_rows, "Move to another row", () -> chooseRow(a, rowIndex)));
-        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Home", () -> {
-            int i = g.indexOf(card);
-            Prefs.remove(this, a.pkg);
-            refresh(true);
-            if (rowIndex < grids.size()) grids.get(rowIndex).focusIndex(i);
-        }));
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Remove from Home", () -> removeFromHome(card, rowIndex)));
         o.add(new OptionsSheet.Option(R.drawable.ic_info, "App info", () -> Nav.appInfo(this, a.pkg)));
         Drawable art = a.newBanner();
         String rowName = rowIndex < shownRows.size() ? shownRows.get(rowIndex).name : "";
@@ -977,7 +1091,23 @@ public class HomeActivity extends Activity {
             }
             return super.dispatchKeyEvent(e);
         }
-        for (FavoriteGrid g : grids) if (g.handleKey(e)) return true;
+        if (lifted != null) {
+            switch (k) {
+                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (e.getAction() == KeyEvent.ACTION_DOWN) carry(k);
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
+                case KeyEvent.KEYCODE_BACK:
+                    if (e.getAction() == KeyEvent.ACTION_UP) drop();
+                    return true;
+            }
+        }
+        if (editing && k == KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == KeyEvent.ACTION_UP) setEditing(false);
+            return true;
+        }
         // The top buttons grow when focused, which confuses Android's own focus search, so
         // Left/Right step through them in order here.
         View f0 = getCurrentFocus();
@@ -995,7 +1125,10 @@ public class HomeActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 View f = getCurrentFocus();
                 for (int i = 0; i < grids.size(); i++) {
-                    if (f instanceof AppCard && grids.get(i).indexOf(f) >= 0) showOptions((AppCard) f, i);
+                    if (f instanceof AppCard && grids.get(i).indexOf(f) >= 0) {
+                        if (editing) removeFromHome((AppCard) f, i); else showOptions((AppCard) f, i);
+                        break;
+                    }
                 }
                 if (f instanceof MediaCard) showMediaOptions((MediaCard) f);
             }
