@@ -1,21 +1,15 @@
 package io.lumen.tv;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Outline;
-import android.graphics.Paint;
 import android.graphics.Rect;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -23,23 +17,16 @@ import android.widget.TextView;
 
 /**
  * A 16:9 app tile. Shows the TV banner, or the icon on an accent gradient when there is none.
- * Focused, it pops out towards you: springs up in size, rises, casts a shadow in the app's own
- * colour and a glint of light sweeps across it once. Pressing OK pushes it in like a button.
+ * Focus and press effects come from {@link CardPop}, with the shadow in the app's colour.
  */
 final class AppCard extends FrameLayout {
-    private static final OvershootInterpolator POP = new OvershootInterpolator(2.2f);
-    private static final long POP_MS = 260, PRESS_MS = 70, GLINT_MS = 620;
     final AppInfo app;
     private final View ring;
     private final GradientDrawable ringBg;
     private final ImageView badge;
     private final int radius;
     private boolean moving;
-    /** The glint: a soft diagonal band of light, drawn only while it sweeps across. */
-    private final Paint glint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Matrix glintAt = new Matrix();
-    private ValueAnimator glintAnim;
-    private float glintT = -1f;
+    private CardPop pop;
 
     AppCard(Context c, AppInfo app, int w, int h) {
         super(c);
@@ -56,9 +43,6 @@ final class AppCard extends FrameLayout {
         });
         setClipToOutline(true);
         setElevation(Ui.dp(c, 2));
-        // The lifted card's shadow takes the app's colour, so it seems to glow off the page.
-        setOutlineSpotShadowColor(app.accent());
-        setOutlineAmbientShadowColor(app.accent());
 
         Drawable banner = app.newBanner();
         if (banner != null) {
@@ -105,6 +89,7 @@ final class AppCard extends FrameLayout {
         ring.setBackground(ringBg);
         ring.setAlpha(0f);
         addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        pop = new CardPop(this, ring, app.accent());
     }
 
     void setPinned(boolean pinned) {
@@ -122,7 +107,7 @@ final class AppCard extends FrameLayout {
     protected void onFocusChanged(boolean gainFocus, int direction, Rect previouslyFocusedRect) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect);
         applyState();
-        if (gainFocus && !moving) sweepGlint(); else stopGlint();
+        pop.focusChanged(gainFocus, moving);
     }
 
     /** OK held down on the card: View sets this on key down and clears it on key up. */
@@ -130,60 +115,16 @@ final class AppCard extends FrameLayout {
     public void setPressed(boolean pressed) {
         boolean was = isPressed();
         super.setPressed(pressed);
-        if (was != pressed) applyState();
+        if (was != pressed && pop != null) applyState();
     }
 
     private void applyState() {
-        boolean f = isFocused(), p = isPressed() && f && !moving;
-        float dp = getResources().getDisplayMetrics().density;
-        if (p) {
-            // Pushed in: smaller, back down on the page, shadow almost gone. Quick, like a key.
-            animate().scaleX(1.05f).scaleY(1.05f).translationY(0).translationZ(3 * dp)
-                    .setDuration(PRESS_MS).setInterpolator(Ui.EASE).start();
-            ring.animate().alpha(0.55f).setDuration(PRESS_MS).start();
-            return;
-        }
-        float s = moving ? 1.16f : f ? 1.14f : 1f;
-        boolean up = f || moving;
-        animate().scaleX(s).scaleY(s)
-                .translationY(up ? -6 * dp : 0)
-                .translationZ(up ? 26 * dp : 0)
-                .setDuration(up ? POP_MS : Ui.FOCUS_MS)
-                .setInterpolator(up ? POP : Ui.EASE).start();
-        ring.animate().alpha(up ? 1f : 0f).setDuration(Ui.FOCUS_MS).start();
-    }
-
-    private void sweepGlint() {
-        stopGlint();
-        glintAnim = ValueAnimator.ofFloat(0f, 1f);
-        glintAnim.setStartDelay(90);
-        glintAnim.setDuration(GLINT_MS);
-        glintAnim.setInterpolator(Ui.EASE);
-        glintAnim.addUpdateListener(a -> { glintT = (float) a.getAnimatedValue(); invalidate(); });
-        glintAnim.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(android.animation.Animator a) { glintT = -1f; invalidate(); }
-        });
-        glintAnim.start();
-    }
-
-    private void stopGlint() {
-        if (glintAnim != null) glintAnim.cancel();
-        glintAnim = null;
-        if (glintT >= 0) { glintT = -1f; invalidate(); }
+        pop.apply(isFocused(), isPressed(), moving);
     }
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (glintT < 0) return;
-        int w = getWidth(), h = getHeight();
-        if (glint.getShader() == null) {
-            // A band about a third of the card wide, slanted, brightest in the middle.
-            glint.setShader(new LinearGradient(0, 0, w * 0.35f, h * 0.25f,
-                    new int[]{0x00FFFFFF, 0x38FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
-        }
-        glintAt.setTranslate(-w * 0.45f + glintT * w * 1.5f, 0);
-        glint.getShader().setLocalMatrix(glintAt);
-        canvas.drawRect(0, 0, w, h, glint);
+        pop.draw(canvas);
     }
 }

@@ -813,9 +813,9 @@ public class HomeActivity extends Activity {
                 hero(v, it.title, sub.isEmpty() ? null : sub);
                 Ui.setHints(hints, "OK", "Open in Jellyfin", "HOLD OK", "Options");
             });
-            m.setOnClickListener(v -> {
+            m.setOnClickListener(v -> m.postDelayed(() -> {
                 if (!Nav.start(this, Jellyfin.openIntent(it.id))) Nav.toast(this, "Couldn't open Jellyfin");
-            });
+            }, 110));
             m.setOnLongClickListener(v -> {
                 showMediaOptions(m);
                 return true;

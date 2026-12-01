@@ -12,12 +12,16 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-/** A 16:9 card for a Jellyfin item: thumbnail (or its title until it loads) and a progress bar. */
+/**
+ * A 16:9 card for a Jellyfin item: thumbnail (or its title until it loads) and a progress bar.
+ * Pops out when focused and presses in like a button ({@link CardPop}), same as app cards.
+ */
 final class MediaCard extends FrameLayout {
     final Jellyfin.Item item;
     private final ImageView image;
     private final TextView fallback;
     private final View ring;
+    private final CardPop pop;
 
     MediaCard(Context c, Jellyfin.Item item, int w, int h) {
         super(c);
@@ -60,8 +64,9 @@ final class MediaCard extends FrameLayout {
         g.setCornerRadius(radius);
         g.setStroke(Ui.dp(c, 3), 0xFFFFFFFF);
         ring.setBackground(g);
-        ring.setVisibility(INVISIBLE);
+        ring.setAlpha(0f);
         addView(ring, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        pop = new CardPop(this, ring, 0xFFAA5CC3); // shadow in Jellyfin purple
     }
 
     /** A copy of the thumbnail for the options panel, or null if it hasn't loaded. */
@@ -78,7 +83,21 @@ final class MediaCard extends FrameLayout {
     @Override
     protected void onFocusChanged(boolean f, int dir, android.graphics.Rect prev) {
         super.onFocusChanged(f, dir, prev);
-        ring.setVisibility(f ? VISIBLE : INVISIBLE);
-        Ui.focusScale(this, f, 1.08f);
+        pop.apply(f, isPressed(), false);
+        pop.focusChanged(f, false);
+    }
+
+    /** OK held down: pushed in like a button. */
+    @Override
+    public void setPressed(boolean pressed) {
+        boolean was = isPressed();
+        super.setPressed(pressed);
+        if (was != pressed && pop != null) pop.apply(isFocused(), pressed, false);
+    }
+
+    @Override
+    protected void dispatchDraw(android.graphics.Canvas canvas) {
+        super.dispatchDraw(canvas);
+        pop.draw(canvas);
     }
 }
