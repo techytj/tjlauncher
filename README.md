@@ -63,6 +63,18 @@ is in front; it never reads screen content. Turn it off in the same place to und
 Other launchers that do the same (Projectivy, for example) are detected and pointed out,
 since two of them would fight over the button.
 
+### Keyboard for every app
+
+TJLauncher includes a D-pad keyboard that any app can use (Symfonium, Plex, a browser…)
+in place of the TV's keyboard or "type on your phone". TJLauncher → Settings → **Keyboard**, or:
+
+```sh
+adb shell ime enable io.lumen.tv/.TJKeyboard
+adb shell ime set io.lumen.tv/.TJKeyboard
+# undo (SHIELD's default):
+adb shell ime set com.google.android.tv.remote.service/.ImeBridgeService
+```
+
 ### Turning the stock launcher off
 
 Some devices send the Home button to their stock launcher whatever the default is:

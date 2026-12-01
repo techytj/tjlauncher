@@ -28,7 +28,7 @@ public class SettingsActivity extends Activity {
     private ScrollView scroll;
     private OptionsSheet sheet;
     private SettingTile launcherTile, sortTile, clockTile, usageTile;
-    private SettingTile rowsTile, jellyfinTile, nowTile, audioTile, keysTile, startTile;
+    private SettingTile rowsTile, jellyfinTile, nowTile, audioTile, keysTile, startTile, keyboardTile;
     /** True while waiting for the user to press the remote button for a new shortcut. */
     private boolean capturing;
     private int tileW, tileH, gap;
@@ -176,6 +176,9 @@ public class SettingsActivity extends Activity {
         startTile = new SettingTile(this, R.drawable.ic_rocket, "Start-up app", "", tileH, false);
         startTile.setOnClickListener(v -> showStartup());
         extras.add(startTile);
+        keyboardTile = new SettingTile(this, R.drawable.ic_edit, "Keyboard", "", tileH, false);
+        keyboardTile.setOnClickListener(v -> showKeyboard());
+        extras.add(keyboardTile);
 
         // TJLauncher's own options first, then the device's.
         col.addView(Ui.label(this, "TJLauncher"), Ui.gutter(this, 30));
@@ -237,6 +240,8 @@ public class SettingsActivity extends Activity {
         int n = Shortcuts.all(this).size();
         keysTile.setDescription(n == 0 ? "Open apps with a remote button" : n + (n == 1 ? " shortcut" : " shortcuts")
                 + (HomeButtonService.enabled(this) ? "" : " · on TJLauncher's Home only"));
+        keyboardTile.setDescription(TJKeyboard.isDefault(this) ? "On · every app uses TJLauncher's keyboard"
+                : "Off · use TJLauncher's keyboard in every app");
         String sp = Prefs.startupPkg(this);
         AppInfo sa = sp.isEmpty() ? null : AppRepo.find(this, sp);
         startTile.setDescription(sa == null ? "None · open an app when the TV starts"
@@ -472,6 +477,41 @@ public class SettingsActivity extends Activity {
                     + "Digital 5.1, PCM 5.1 or Stereo — on Home, and optionally for a moment when playback starts. "
                     + "Android has no setting for this; it's a one-time command from a computer:\n\n" + AudioStatus.GRANT, o);
         }
+    }
+
+    // ---------------------------------------------------------------- keyboard
+
+    private void showKeyboard() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        String adb = "adb shell ime enable " + TJKeyboard.id(this) + "\nadb shell ime set " + TJKeyboard.id(this);
+        if (TJKeyboard.isDefault(this)) {
+            o.add(opt(R.drawable.ic_tune, "Choose another keyboard", this::pickKeyboard));
+            o.add(close());
+            sheet("Keyboard", "On. Search boxes and text fields in every app use TJLauncher's keyboard: arrows move, "
+                    + "OK types, hold OK for capitals and symbols, BACK closes it.", o);
+            return;
+        }
+        if (TJKeyboard.enabled(this)) {
+            o.add(opt(R.drawable.ic_edit, "Use TJLauncher's keyboard", this::pickKeyboard));
+        } else {
+            o.add(opt(R.drawable.ic_tune, "Open keyboard settings", () -> {
+                if (!Nav.startAny(this, Nav.action(Settings.ACTION_INPUT_METHOD_SETTINGS))) {
+                    Nav.startAny(this, Nav.action(Settings.ACTION_SETTINGS));
+                }
+                Nav.longToast(this, "Turn on “" + getString(R.string.keyboard_label) + "”, then pick it as the keyboard");
+            }));
+        }
+        o.add(close());
+        sheet("Keyboard", "Use TJLauncher's D-pad keyboard in every app, instead of the TV's keyboard or "
+                + "\u201ctype on your phone\u201d.\n\n"
+                + (TJKeyboard.enabled(this) ? "It's turned on; choose it as the keyboard below."
+                   : "In Settings, turn on “" + getString(R.string.keyboard_label) + "” and make it the current keyboard "
+                   + "(Device Preferences → Keyboard on most TVs).")
+                + "\n\nFrom a computer instead:\n" + adb, o);
+    }
+
+    private void pickKeyboard() {
+        getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
     }
 
     // ---------------------------------------------------------------- remote shortcuts
