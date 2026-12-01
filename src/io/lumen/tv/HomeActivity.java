@@ -114,7 +114,7 @@ public class HomeActivity extends Activity {
         Startup.onBoot(this);
     }
 
-    /** Extra that opens one of Lumen's pages on launch: "apps" or "settings" (used by tools/ and shortcuts). */
+    /** Extra that opens one of TJLauncher's pages on launch: "apps" or "settings" (used by tools/ and shortcuts). */
     static final String EXTRA_OPEN = "io.lumen.tv.OPEN";
 
     private void handleOpen(Intent i) {
@@ -151,7 +151,7 @@ public class HomeActivity extends Activity {
         super.onPause();
     }
 
-    /** Pressing Home while Lumen is the launcher: tidy up and go back to the top. */
+    /** Pressing Home while TJLauncher is the launcher: tidy up and go back to the top. */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -822,7 +822,7 @@ public class HomeActivity extends Activity {
     // ---------------------------------------------------------------- memory
 
     /**
-     * When Lumen is no longer visible (an app is playing), drop the rows, thumbnails and cached
+     * When TJLauncher is no longer visible (an app is playing), drop the rows, thumbnails and cached
      * artwork so the TV has the memory. They're rebuilt in a few milliseconds on return.
      */
     @Override
@@ -889,7 +889,7 @@ public class HomeActivity extends Activity {
 
     // ---------------------------------------------------------------- sheets
 
-    /** What Lumen can offer for picture-in-picture: how it works, apps that support it, settings. */
+    /** What TJLauncher can offer for picture-in-picture: how it works, apps that support it, settings. */
     private void showPip() {
         List<OptionsSheet.Option> o = new ArrayList<>();
         List<AppInfo> capable = Pip.apps(this);
@@ -902,7 +902,7 @@ public class HomeActivity extends Activity {
         }));
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Close", () -> {}));
         String sub = "Start a video in an app that supports picture-in-picture, then press Home: it keeps playing "
-                + "in a corner while you use Lumen. Hold Home to bring up its controls to expand, move or close it."
+                + "in a corner while you use TJLauncher. Hold Home to bring up its controls to expand, move or close it."
                 + (capable.isEmpty() ? "\n\nNone of your installed apps support it."
                 : "\n\n" + capable.size() + (capable.size() == 1 ? " app supports" : " apps support") + " it"
                     + (capable.size() > 6 ? " (first 6 shown):" : ":"));
@@ -989,7 +989,7 @@ public class HomeActivity extends Activity {
             }
             return true;
         }
-        // Remote shortcuts, when the Lumen service isn't handling them everywhere already.
+        // Remote shortcuts, when the TJLauncher service isn't handling them everywhere already.
         if (!HomeButtonService.enabled(this) && shortcuts.onKey(e)) return true;
         if (k == KeyEvent.KEYCODE_MENU) {
             if (e.getAction() == KeyEvent.ACTION_UP) {

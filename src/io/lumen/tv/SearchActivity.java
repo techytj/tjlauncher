@@ -28,7 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Lumen's own search, used when the device has no working system search (for example when
+ * TJLauncher's own search, used when the device has no working system search (for example when
  * the Google app is disabled). Finds installed apps as you type, and hands the query to any
  * app that supports search (YouTube, Plex, Kodi and others) or to Google if it's available.
  */
@@ -140,7 +140,7 @@ public class SearchActivity extends Activity {
             String pkg = ri.activityInfo.packageName;
             if (!ri.activityInfo.exported || pkg.equals(getPackageName()) || searchable.containsKey(pkg)) continue;
             if (pkg.startsWith("com.android.") || pkg.contains("frameworkpackagestubs")) continue;
-            if (AppRepo.find(this, pkg) == null) continue; // Only apps the user can see in Lumen.
+            if (AppRepo.find(this, pkg) == null) continue; // Only apps the user can see in TJLauncher.
             searchable.put(pkg, ri);
         }
     }

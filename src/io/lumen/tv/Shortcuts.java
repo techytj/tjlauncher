@@ -14,11 +14,11 @@ import java.util.List;
 
 /**
  * Remote shortcuts: a button + gesture (press, double press, long press) that opens an app.
- * Handled everywhere by the Lumen accessibility service when it's on, otherwise only while
- * Lumen is on screen.
+ * Handled everywhere by the TJLauncher accessibility service when it's on, otherwise only while
+ * TJLauncher is on screen.
  *
  * Double and long presses have to hold back the button's first press until the gesture is
- * known. For media keys and Back, Lumen can replay that press afterwards so the button still
+ * known. For media keys and Back, TJLauncher can replay that press afterwards so the button still
  * works normally; for other buttons, a shortcut takes the button over.
  */
 final class Shortcuts {
@@ -116,7 +116,7 @@ final class Shortcuts {
         }
     }
 
-    /** Buttons whose normal press Lumen can replay, so double/long press don't take them over. */
+    /** Buttons whose normal press TJLauncher can replay, so double/long press don't take them over. */
     static boolean replayable(int key) {
         return isMedia(key);
     }

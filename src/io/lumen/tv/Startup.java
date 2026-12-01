@@ -8,8 +8,8 @@ import android.os.SystemClock;
 /**
  * Opens the user's chosen app when the TV starts (and, optionally, when it wakes up).
  * Start-up is caught both by the boot broadcast and by Home appearing for the first time after
- * a boot, whichever comes first, so it works whether or not Lumen is the Home app. Waking is
- * caught by the Lumen accessibility service when it's on (it's the only part that stays running).
+ * a boot, whichever comes first, so it works whether or not TJLauncher is the Home app. Waking is
+ * caught by the TJLauncher accessibility service when it's on (it's the only part that stays running).
  */
 public class Startup extends BroadcastReceiver {
     @Override

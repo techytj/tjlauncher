@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Picture-in-picture helpers. A launcher can't put another app into PiP or move its window:
  * the playing app enters PiP itself (usually when you press Home), and the system owns the
- * PiP window. Lumen can tell whether the device supports PiP, which installed apps can use it,
+ * PiP window. TJLauncher can tell whether the device supports PiP, which installed apps can use it,
  * and open the system page where PiP is allowed per app.
  */
 final class Pip {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds Lumen without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner.
-#   ./build.sh   ->  build/lumen.apk
+# Builds TJLauncher without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner.
+#   ./build.sh   ->  build/tjlauncher.apk
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -38,8 +38,8 @@ KS="${KEYSTORE:-keystore/debug.jks}"
 if [[ ! -f "$KS" ]]; then
   mkdir -p "$(dirname "$KS")"
   keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias lumen \
-    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Lumen Debug" >/dev/null 2>&1
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=TJLauncher Debug" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:${KS_PASS:-android}" --key-pass "pass:${KS_PASS:-android}" \
-  --out "$OUT/lumen.apk" "$OUT/app.aligned.apk"
-echo "Built $OUT/lumen.apk ($VERSION_NAME)"
+  --out "$OUT/tjlauncher.apk" "$OUT/app.aligned.apk"
+echo "Built $OUT/tjlauncher.apk ($VERSION_NAME)"

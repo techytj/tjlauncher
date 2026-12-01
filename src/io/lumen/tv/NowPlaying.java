@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Follows whichever app is playing (or paused) through Android's media sessions, while Home is
  * visible. {@link #start()} / {@link #stop()} attach and detach all listeners, so nothing runs
- * while Lumen is in the background.
+ * while TJLauncher is in the background.
  */
 final class NowPlaying {
     interface Listener { void onNowPlaying(MediaController c); }

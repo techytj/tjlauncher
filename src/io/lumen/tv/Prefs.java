@@ -20,7 +20,7 @@ final class Prefs {
     private static final String ROWS = "rows";
     private static final int SEED_COUNT = 10;
 
-    /** Never auto-pinned: reachable elsewhere in Lumen already. */
+    /** Never auto-pinned: reachable elsewhere in TJLauncher already. */
     private static final List<String> EXCLUDE = Arrays.asList(
             "com.android.tv.settings", "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx");
 

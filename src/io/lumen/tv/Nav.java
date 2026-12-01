@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Starting apps, system screens and Lumen's own pages. */
+/** Starting apps, system screens and TJLauncher's own pages. */
 final class Nav {
     private Nav() {}
 
@@ -148,7 +148,7 @@ final class Nav {
         return canStartAny(a, systemSearch());
     }
 
-    /** The device's own search if it has one, otherwise Lumen's search page. */
+    /** The device's own search if it has one, otherwise TJLauncher's search page. */
     static void search(Activity a) {
         if (!startAny(a, systemSearch())) page(a, SearchActivity.class);
     }

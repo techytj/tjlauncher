@@ -18,7 +18,7 @@ import android.widget.TextView;
 import java.util.function.Consumer;
 
 /**
- * Lumen's own on-screen keyboard for short text (row names, server addresses). It's driven by
+ * TJLauncher's own on-screen keyboard for short text (row names, server addresses). It's driven by
  * the D-pad, so it works on every TV whatever keyboard the system is set to (some, like SHIELD,
  * default to "type on your phone"). A physical or remote keyboard can type into it too.
  */

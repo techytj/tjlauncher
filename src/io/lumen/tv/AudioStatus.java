@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * What the TV box is sending over HDMI right now (e.g. "Dolby Atmos", "PCM 5.1"). Android has
- * no public API for this, so Lumen reads the audio server's status the way `dumpsys` does. That
+ * no public API for this, so TJLauncher reads the audio server's status the way `dumpsys` does. That
  * needs the DUMP permission, which only a computer can grant (once):
  *   adb shell pm grant io.lumen.tv android.permission.DUMP
  */

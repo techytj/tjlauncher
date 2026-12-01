@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <title>TechyTJ chip icon v5</title>
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="200" height="200" rx="24" fill="#0F1220"/>
+  <!-- pins -->
+  <g stroke="#3DDCFF" stroke-width="5" stroke-linecap="round" opacity="0.8">
+    <path d="M66 50 V32 M86 50 V32 M100 50 V32 M114 50 V32 M134 50 V32"/>
+    <path d="M66 150 V168 M86 150 V168 M100 150 V168 M114 150 V168 M134 150 V168"/>
+    <path d="M50 66 H32 M50 86 H32 M50 100 H32 M50 114 H32 M50 134 H32"/>
+    <path d="M150 66 H168 M150 86 H168 M150 100 H168 M150 114 H168 M150 134 H168"/>
+  </g>
+  <!-- chip body -->
+  <rect x="50" y="50" width="100" height="100" rx="8" fill="#161B2E" stroke="#3DDCFF" stroke-width="5"/>
+  <path d="M50 66 A6 6 0 0 0 56 60" fill="none" stroke="#3DDCFF" stroke-width="3"/>
+  <!-- "Techy" drawn as blocky segmented geometry (8px wide, 10px tall letters) -->
+  <g fill="none" stroke="#E6F7FF" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- T (x0=74) -->
+    <path d="M75 60 H81 M78 60 V70"/>
+    <!-- e (x0=85) -->
+    <path d="M92 60 H86 V70 H92 V65 H86"/>
+    <!-- c (x0=96) -->
+    <path d="M103 60 H97 V70 H103"/>
+    <!-- h (x0=107) -->
+    <path d="M108 60 V70 M108 65 H114 V70"/>
+    <!-- y (x0=118) -->
+    <path d="M119 60 V65 H125 M125 60 V70"/>
+  </g>
+  <!-- T crossbar -->
+  <path d="M70 80 H128" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="butt"/>
+  <!-- blocky robotic J -->
+  <g filter="url(#glow)">
+    <path d="M100 80 V130 H82 V116" fill="none" stroke="#3DDCFF" stroke-width="11" stroke-linejoin="miter" stroke-linecap="butt"/>
+  </g>
+  <!-- traces -->
+  <path d="M128 80 H144 V100" fill="none" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M82 116 H72 V102" fill="none" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#A78BFA">
+    <rect x="140" y="96" width="8" height="8"/>
+    <rect x="68" y="98" width="8" height="8"/>
+  </g>
+  <rect x="124" y="76" width="8" height="8" fill="#FFFFFF"/>
+</svg>

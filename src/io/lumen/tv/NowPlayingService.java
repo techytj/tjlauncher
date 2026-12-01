@@ -6,7 +6,7 @@ import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 
 /**
- * Exists only so the user can give Lumen "notification access", which is what Android requires
+ * Exists only so the user can give TJLauncher "notification access", which is what Android requires
  * before an app may see and control other apps' media sessions (for the Now Playing card).
  * It does nothing with notifications themselves.
  */

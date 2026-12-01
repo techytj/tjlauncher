@@ -16,7 +16,7 @@ import android.graphics.drawable.Drawable;
  * Views must use {@link #newBanner()} / {@link #newIcon()}, which share the cached bitmap.
  */
 final class AppInfo {
-    /** Largest size artwork is kept at: a bit above the biggest card Lumen draws. */
+    /** Largest size artwork is kept at: a bit above the biggest card TJLauncher draws. */
     private static final int BANNER_W = 480, BANNER_H = 270, ICON = 192;
 
     final String pkg;
@@ -66,7 +66,7 @@ final class AppInfo {
     }
 
     /**
-     * Loads an app's image resource at roughly the size Lumen draws it. Bitmap resources are
+     * Loads an app's image resource at roughly the size TJLauncher draws it. Bitmap resources are
      * decoded straight to a small size (never full resolution, which can be several MB each);
      * vector and adaptive icons are drawn into a small bitmap.
      */

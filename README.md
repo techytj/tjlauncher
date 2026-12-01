@@ -1,4 +1,4 @@
-# Lumen
+# TJLauncher
 
 A sleek, remote-first launcher for Android TV and Google TV.
 
@@ -9,7 +9,7 @@ A sleek, remote-first launcher for Android TV and Google TV.
   the arrow keys, open app info or uninstall.
 - **Settings** – shortcuts straight to device settings pages (network, remotes, apps,
   power, developer options…). A shortcut only appears if it opens its own page on that
-  device; everything else is under "All settings". Plus Lumen's own options:
+  device; everything else is under "All settings". Plus TJLauncher's own options:
   default launcher, Home order (custom or most used), clock format, usage access and
   "Rebuild Home".
 
@@ -22,7 +22,7 @@ Needs a JDK 17 and the Android SDK (`platforms;android-34`, `build-tools;34.0.0`
 No Gradle.
 
 ```sh
-./build.sh          # -> build/lumen.apk
+./build.sh          # -> build/tjlauncher.apk
 ```
 
 `ANDROID_HOME`, `JAVA_HOME`, `BUILD_TOOLS`, `COMPILE_SDK`, `KEYSTORE` and `KS_PASS`
@@ -34,18 +34,18 @@ the old version.
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r build/lumen.apk
-# Optional: let Lumen rank apps by watch time (or allow it in Lumen → Settings → Usage access)
+adb install -r build/tjlauncher.apk
+# Optional: let TJLauncher rank apps by watch time (or allow it in TJLauncher → Settings → Usage access)
 adb shell appops set io.lumen.tv GET_USAGE_STATS allow
 ```
 
-Lumen appears as a normal app on the existing home screen.
+TJLauncher appears as a normal app on the existing home screen.
 
-## Making Lumen the launcher (and switching back)
+## Making TJLauncher the launcher (and switching back)
 
-Lumen → Settings → **Default launcher**:
+TJLauncher → Settings → **Default launcher**:
 
-- **Use Lumen as Home screen** opens Android's confirmation prompt. Nothing changes
+- **Use TJLauncher as Home screen** opens Android's confirmation prompt. Nothing changes
   until you approve it.
 - **Switch back to …** / **Choose Home app…** opens the system Home-app picker,
   where the original launcher is still listed.
@@ -55,8 +55,8 @@ switch goes through the system prompt.
 
 ### Home button override
 
-Lumen can take the Home button without any computer: Lumen → Settings → Default
-launcher → **Use Home button override**, then turn on **Lumen Home button** in the
+TJLauncher can take the Home button without any computer: TJLauncher → Settings → Default
+launcher → **Use Home button override**, then turn on **TJLauncher Home button** in the
 device's Accessibility settings. It's an accessibility service that catches the Home
 button and covers the stock launcher if it comes to the front. It only checks which app
 is in front; it never reads screen content. Turn it off in the same place to undo it.
@@ -68,7 +68,7 @@ since two of them would fight over the button.
 Some devices send the Home button to their stock launcher whatever the default is:
 the stock launcher declares a priority no installed app is allowed to match, so
 Android ignores the user's choice. NVIDIA SHIELD (Android TV Home) and Google TV
-devices do this. Lumen detects it and shows the commands below in Default launcher. On those, the only way to use another launcher is to
+devices do this. TJLauncher detects it and shows the commands below in Default launcher. On those, the only way to use another launcher is to
 disable the stock one over adb. That's reversible:
 
 ```sh

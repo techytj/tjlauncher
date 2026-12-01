@@ -16,7 +16,7 @@ import android.widget.ScrollView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Settings hub: shortcuts into every area of the device's settings, plus Lumen's own options. */
+/** Settings hub: shortcuts into every area of the device's settings, plus TJLauncher's own options. */
 public class SettingsActivity extends Activity {
     private static final String TV = "com.android.tv.settings";
     private static final int COLS = 4;
@@ -53,7 +53,7 @@ public class SettingsActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == Launchers.REQUEST_HOME_ROLE) {
             updateLumenTiles();
-            if (Launchers.lumenIsHome(this)) Nav.toast(this, "Lumen is now your Home screen");
+            if (Launchers.lumenIsHome(this)) Nav.toast(this, "TJLauncher is now your Home screen");
             else if (Launchers.overriding(this) != null) showLauncherOptions();
         }
     }
@@ -157,8 +157,8 @@ public class SettingsActivity extends Activity {
         startTile.setOnClickListener(v -> showStartup());
         extras.add(startTile);
 
-        // Lumen's own options first, then the device's.
-        col.addView(Ui.label(this, "Lumen"), Ui.gutter(this, 30));
+        // TJLauncher's own options first, then the device's.
+        col.addView(Ui.label(this, "TJLauncher"), Ui.gutter(this, 30));
         col.addView(Ui.grid(this, lumen, COLS, tileW, gap, gap), Ui.gutter(this, 18));
         col.addView(Ui.label(this, "Extras"), Ui.gutter(this, 34));
         col.addView(Ui.grid(this, extras, COLS, tileW, gap, gap), Ui.gutter(this, 18));
@@ -203,7 +203,7 @@ public class SettingsActivity extends Activity {
         sortTile.setDescription(Prefs.sortByUsage(this) ? "Most used first (automatic)" : "Your custom order");
         clockTile.setDescription(Prefs.clock24(this) ? "24-hour" : "12-hour");
         usageTile.setDescription(Usage.granted(this) ? "On · apps are ranked by watch time"
-                : "Off · press to allow, so Lumen can rank apps");
+                : "Off · press to allow, so TJLauncher can rank apps");
         int rows = Prefs.rows(this).size();
         rowsTile.setDescription(rows == 1 ? "1 row · press to add more" : rows + " rows · rename, reorder or delete");
         if (jellyfinTile != null) {
@@ -216,7 +216,7 @@ public class SettingsActivity extends Activity {
                 : "Off · press to set up");
         int n = Shortcuts.all(this).size();
         keysTile.setDescription(n == 0 ? "Open apps with a remote button" : n + (n == 1 ? " shortcut" : " shortcuts")
-                + (HomeButtonService.enabled(this) ? "" : " · on Lumen's Home only"));
+                + (HomeButtonService.enabled(this) ? "" : " · on TJLauncher's Home only"));
         String sp = Prefs.startupPkg(this);
         AppInfo sa = sp.isEmpty() ? null : AppRepo.find(this, sp);
         startTile.setDescription(sa == null ? "None · open an app when the TV starts"
@@ -247,7 +247,7 @@ public class SettingsActivity extends Activity {
         sheet(title, null, o);
     }
 
-    /** Where to switch Lumen's accessibility service on, since TVs often have no direct link. */
+    /** Where to switch TJLauncher's accessibility service on, since TVs often have no direct link. */
     private void explainAccessibility(String why) {
         List<OptionsSheet.Option> o = new ArrayList<>();
         o.add(opt(R.drawable.ic_tune, "Open Settings", () -> {
@@ -255,9 +255,9 @@ public class SettingsActivity extends Activity {
             Nav.longToast(this, "Device Preferences → Accessibility → “" + getString(R.string.home_override_label) + "”");
         }));
         o.add(close());
-        sheet("Lumen remote & Home button", why + "\n\nIn Settings, choose Device Preferences → Accessibility → “"
+        sheet("TJLauncher remote & Home button", why + "\n\nIn Settings, choose Device Preferences → Accessibility → “"
                 + getString(R.string.home_override_label) + "” and turn it on. Android warns that it can observe your "
-                + "actions; Lumen only sees remote buttons and which app is in front, never what's on screen."
+                + "actions; TJLauncher only sees remote buttons and which app is in front, never what's on screen."
                 + "\n\nFrom a computer instead:\n" + "adb shell settings put secure enabled_accessibility_services "
                 + HomeButtonService.component(this).flattenToString(), o);
     }
@@ -323,8 +323,8 @@ public class SettingsActivity extends Activity {
         } else {
             o.add(opt(R.drawable.ic_add, "Connect", this::connectJellyfin));
             o.add(close());
-            sheet("Jellyfin", "Show your Continue watching from Jellyfin on Lumen's Home screen. "
-                    + "You'll enter your server's address, then approve Lumen with a Quick Connect code — no password needed.", o);
+            sheet("Jellyfin", "Show your Continue watching from Jellyfin on TJLauncher's Home screen. "
+                    + "You'll enter your server's address, then approve TJLauncher with a Quick Connect code — no password needed.", o);
         }
     }
 
@@ -432,7 +432,7 @@ public class SettingsActivity extends Activity {
                     pop ? "Don't show it when playback starts" : "Also show it when playback starts", () -> {
                 if (!pop && !HomeButtonService.enabled(this)) {
                     Prefs.setShowAudioPopup(this, true);
-                    explainAccessibility("To show the audio format over other apps when playback starts, Lumen's "
+                    explainAccessibility("To show the audio format over other apps when playback starts, TJLauncher's "
                             + "accessibility service needs to be on.");
                     return;
                 }
@@ -470,8 +470,8 @@ public class SettingsActivity extends Activity {
         }
         if (!HomeButtonService.enabled(this)) {
             o.add(opt(R.drawable.ic_tune, "Make them work in every app", () -> explainAccessibility(
-                    "Remote shortcuts work on Lumen's Home screen already. To use them inside other apps too, "
-                            + "Lumen's accessibility service needs to be on.")));
+                    "Remote shortcuts work on TJLauncher's Home screen already. To use them inside other apps too, "
+                            + "TJLauncher's accessibility service needs to be on.")));
         }
         o.add(close());
         sheet("Remote shortcuts", "Open an app with a press, double press or long press of a remote button. "
@@ -529,7 +529,7 @@ public class SettingsActivity extends Activity {
                 Prefs.setStartup(this, pkg, boot, !wake);
                 updateLumenTiles();
                 if (!wake && !HomeButtonService.enabled(this)) {
-                    explainAccessibility("To notice the TV waking up, Lumen's accessibility service needs to be on.");
+                    explainAccessibility("To notice the TV waking up, TJLauncher's accessibility service needs to be on.");
                 }
             }));
         }
@@ -546,8 +546,8 @@ public class SettingsActivity extends Activity {
         if (!rivals.isEmpty() && !Launchers.lumenIsHome(this)) {
             return Launchers.label(this, rivals.get(0)) + " is taking over the Home button · press for options";
         }
-        if (Launchers.lumenIsHome(this)) return "Lumen is your Home screen";
-        if (HomeButtonService.enabled(this)) return "Lumen takes the Home button (Home button override is on)";
+        if (Launchers.lumenIsHome(this)) return "TJLauncher is your Home screen";
+        if (HomeButtonService.enabled(this)) return "TJLauncher takes the Home button (Home button override is on)";
         ResolveInfo over = Launchers.overriding(this);
         if (over != null) {
             return Launchers.label(this, over.activityInfo.packageName) + " keeps the Home button · press for options";
@@ -556,11 +556,11 @@ public class SettingsActivity extends Activity {
     }
 
     /**
-     * The Default launcher options. Cases: Lumen is the Home app; Lumen's Home button override
-     * is on; another launcher outranks Lumen so Android ignores the user's choice (fixed with the
+     * The Default launcher options. Cases: TJLauncher is the Home app; TJLauncher's Home button override
+     * is on; another launcher outranks TJLauncher so Android ignores the user's choice (fixed with the
      * override, or by turning that launcher off from a computer); or the user can simply pick in
      * Android's prompt. Another launcher's own Home-button takeover (e.g. Projectivy) is pointed
-     * out in every case, since it would keep opening instead of Lumen.
+     * out in every case, since it would keep opening instead of TJLauncher.
      */
     private void showLauncherOptions() {
         List<OptionsSheet.Option> o = new ArrayList<>();
@@ -572,10 +572,10 @@ public class SettingsActivity extends Activity {
         if (Launchers.lumenIsHome(this)) {
             if (off != null) {
                 String name = Launchers.label(this, off);
-                sub.append("Lumen answers the Home button because ").append(name).append(" is turned off. To switch back, turn ")
+                sub.append("TJLauncher answers the Home button because ").append(name).append(" is turned off. To switch back, turn ")
                         .append(name).append(" on again from a computer:\n\n").append(Launchers.enableCommand(off));
             } else {
-                sub.append("Lumen answers the Home button. Android asks you to confirm any change.");
+                sub.append("TJLauncher answers the Home button. Android asks you to confirm any change.");
                 if (!Launchers.others(this).isEmpty()) {
                     ResolveInfo stock = Launchers.stock(this);
                     String name = Launchers.label(this, stock.activityInfo.packageName);
@@ -585,7 +585,7 @@ public class SettingsActivity extends Activity {
                 }
             }
         } else if (overrideOn) {
-            sub.append("Lumen opens when you press Home, using its Home button override (an Accessibility setting). "
+            sub.append("TJLauncher opens when you press Home, using its Home button override (an Accessibility setting). "
                     + "Turn it off in Accessibility settings to go back to the device's normal Home button.");
             o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Turn off Home button override", this::openOverrideSettings));
             if (over != null) {
@@ -595,9 +595,9 @@ public class SettingsActivity extends Activity {
         } else if (over != null) {
             String pkg = over.activityInfo.packageName;
             String name = Launchers.label(this, pkg);
-            sub.append(Launchers.lumenChosen(this) ? "You chose Lumen, but on" : "On").append(" this device ").append(name)
+            sub.append(Launchers.lumenChosen(this) ? "You chose TJLauncher, but on" : "On").append(" this device ").append(name)
                     .append(" always takes the Home button, whatever you choose. Two ways round it:\n\n")
-                    .append("• Home button override: Lumen catches the Home button itself. You turn it on in Accessibility settings, and off again there.\n\n")
+                    .append("• Home button override: TJLauncher catches the Home button itself. You turn it on in Accessibility settings, and off again there.\n\n")
                     .append("• Or turn ").append(name).append(" off from a computer:\n").append(Launchers.disableCommand(pkg))
                     .append("\nNothing is uninstalled. To undo it:\n").append(Launchers.enableCommand(pkg));
             o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use Home button override", this::explainOverride));
@@ -605,7 +605,7 @@ public class SettingsActivity extends Activity {
         } else {
             String cur = Launchers.label(this, Launchers.currentPkg(this));
             sub.append("The Home button opens ").append(cur).append(". Android asks you to confirm any change, and you can switch back at any time.");
-            o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use Lumen as Home screen", () -> Launchers.requestLumen(this)));
+            o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use TJLauncher as Home screen", () -> Launchers.requestLumen(this)));
             if (!Launchers.others(this).isEmpty()) {
                 o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + Launchers.label(this,
                         Launchers.stock(this).activityInfo.packageName), () -> Launchers.openStock(this)));
@@ -616,7 +616,7 @@ public class SettingsActivity extends Activity {
         if (!rivals.isEmpty()) {
             String names = Launchers.label(this, rivals.get(0)) + (rivals.size() > 1 ? " and others" : "");
             sub.append("\n\n").append(names).append(" is also taking over the Home button through Accessibility settings, "
-                    + "so it may open instead of Lumen. Turn its Accessibility service off to stop it (the app stays installed).");
+                    + "so it may open instead of TJLauncher. Turn its Accessibility service off to stop it (the app stays installed).");
             o.add(new OptionsSheet.Option(R.drawable.ic_tune, "Open Accessibility settings", this::openOverrideSettings));
         }
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Close", () -> {}));
@@ -634,7 +634,7 @@ public class SettingsActivity extends Activity {
         o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Cancel", () -> {}));
         sheet = new OptionsSheet(this, root, scroll, "Home button override",
                 "Android will ask you to allow \u201c" + getString(R.string.home_override_label) + "\u201d as an Accessibility service and warn that it "
-                        + "can observe your actions. Lumen uses it only to catch the Home button and to see which app is "
+                        + "can observe your actions. TJLauncher uses it only to catch the Home button and to see which app is "
                         + "in front; it doesn't read anything on screen. You can turn it off in the same place at any time.",
                 null, o);
         sheet.show();

@@ -44,7 +44,7 @@ final class Launchers {
     }
 
     /**
-     * A Home app that outranks Lumen, or null. A system launcher can declare a higher priority
+     * A Home app that outranks TJLauncher, or null. A system launcher can declare a higher priority
      * than any installed app may, and Android then sends the Home button straight to it and
      * ignores the user's choice (SHIELD's Android TV Home does this). The only way around it is
      * to turn that launcher off.
@@ -63,7 +63,7 @@ final class Launchers {
         return best;
     }
 
-    /** True if the user picked Lumen in Android's Home picker, whether or not that took effect. */
+    /** True if the user picked TJLauncher in Android's Home picker, whether or not that took effect. */
     static boolean lumenChosen(Context c) {
         List<IntentFilter> filters = new ArrayList<>();
         List<ComponentName> names = new ArrayList<>();
@@ -106,7 +106,7 @@ final class Launchers {
 
     /**
      * Packages of other launchers that take over the Home button with an accessibility service
-     * (Projectivy and similar). They'd fight Lumen's override, so the user is told about them.
+     * (Projectivy and similar). They'd fight TJLauncher's override, so the user is told about them.
      */
     static List<String> otherHomeOverrides(Context c) {
         List<String> out = new ArrayList<>();
@@ -124,7 +124,7 @@ final class Launchers {
         return out;
     }
 
-    /** Lumen answers Home, either as the default Home app or through its Home button override. */
+    /** TJLauncher answers Home, either as the default Home app or through its Home button override. */
     static boolean lumenActsAsHome(Context c) {
         return lumenIsHome(c) || HomeButtonService.enabled(c);
     }
@@ -181,7 +181,7 @@ final class Launchers {
         return o.isEmpty() ? null : o.get(0);
     }
 
-    /** Asks Android to make Lumen the Home app (system confirmation dialog). */
+    /** Asks Android to make TJLauncher the Home app (system confirmation dialog). */
     static void requestLumen(Activity a) {
         if (Build.VERSION.SDK_INT >= 29) {
             RoleManager rm = a.getSystemService(RoleManager.class);

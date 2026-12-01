@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * Short one-line descriptions of well-known TV apps, shown under the focused app's name.
- * Apps very rarely ship a description of their own, so Lumen carries these. Unknown apps
+ * Apps very rarely ship a description of their own, so TJLauncher carries these. Unknown apps
  * simply have no tagline.
  */
 final class Taglines {
@@ -83,7 +83,7 @@ final class Taglines {
         put("A sleek, remote-first launcher", "io.lumen.tv");
     }
 
-    /** The tagline for {@code pkg}, or null if Lumen doesn't know it. */
+    /** The tagline for {@code pkg}, or null if TJLauncher doesn't know it. */
     static String of(String pkg) {
         return MAP.get(pkg);
     }

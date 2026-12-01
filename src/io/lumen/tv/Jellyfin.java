@@ -98,7 +98,7 @@ final class Jellyfin {
 
     private static String auth(Context c, String token) {
         String dev = Build.MODEL.replace("\"", "");
-        String h = "MediaBrowser Client=\"Lumen\", Device=\"" + dev + "\", DeviceId=\"" + deviceId(c)
+        String h = "MediaBrowser Client=\"TJLauncher\", Device=\"" + dev + "\", DeviceId=\"" + deviceId(c)
                 + "\", Version=\"1.0\"";
         return token == null || token.isEmpty() ? h : h + ", Token=\"" + token + "\"";
     }

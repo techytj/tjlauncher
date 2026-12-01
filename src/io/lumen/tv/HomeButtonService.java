@@ -13,9 +13,9 @@ import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
 /**
- * Lumen's optional accessibility service ("Lumen remote & Home button"), turned on by the user
+ * TJLauncher's optional accessibility service ("TJLauncher remote & Home button"), turned on by the user
  * in Accessibility settings. It does four small things and nothing else:
- *  - Home button override: on devices whose stock launcher always takes Home, opens Lumen
+ *  - Home button override: on devices whose stock launcher always takes Home, opens TJLauncher
  *    instead, and covers the stock launcher if it comes to the front.
  *  - Remote shortcuts anywhere (see {@link Shortcuts}).
  *  - Opens the start-up app when the TV wakes, if the user asked for that.
@@ -91,7 +91,7 @@ public class HomeButtonService extends AccessibilityService {
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) {
-            if (Launchers.lumenIsHome(this)) return false; // Android already sends Home to Lumen.
+            if (Launchers.lumenIsHome(this)) return false; // Android already sends Home to TJLauncher.
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) {
                 allowStockSession = false;
                 openLumen();

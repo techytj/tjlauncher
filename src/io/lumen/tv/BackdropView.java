@@ -32,7 +32,7 @@ final class BackdropView extends View {
         // Drawn with shaders, so no off-screen layer (a full-size GPU buffer) is needed.
     }
 
-    /** Forgets the artwork and frees the off-screen layer (used while Lumen is hidden). */
+    /** Forgets the artwork and frees the off-screen layer (used while TJLauncher is hidden). */
     void clear() {
         if (anim != null) anim.cancel();
         cur = prev = null;

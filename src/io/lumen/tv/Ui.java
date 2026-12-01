@@ -255,7 +255,7 @@ final class Ui {
         v.animate().scaleX(s).scaleY(s).setDuration(FOCUS_MS).setInterpolator(EASE).start();
     }
 
-    /** A one-line text prompt using Lumen's own on-screen keyboard (works on every TV). */
+    /** A one-line text prompt using TJLauncher's own on-screen keyboard (works on every TV). */
     static void prompt(android.app.Activity a, String title, String initial, String hint,
                        java.util.function.Consumer<String> done) {
         KeyboardDialog.show(a, title, initial, hint, done);
