@@ -62,6 +62,11 @@ final class MediaCard extends FrameLayout {
             face.addView(bar, new LayoutParams(Math.max(Ui.dp(c, 4), (int) (w * item.progress)), Ui.dp(c, 4), Gravity.BOTTOM));
         }
 
+        // Crystal glass over the thumbnail, same as app tiles.
+        View glass = new View(c);
+        glass.setBackground(new GlassOverlay(radius, c.getResources().getDisplayMetrics().density));
+        face.addView(glass, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         ring = new View(c);
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(radius);
