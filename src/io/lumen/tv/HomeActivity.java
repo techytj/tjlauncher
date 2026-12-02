@@ -145,6 +145,7 @@ public class HomeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        loadWallpaper();
         AppRepo.refreshUsage(this);
         applyClockFormat();
         refresh(false);
@@ -1008,6 +1009,11 @@ public class HomeActivity extends Activity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && wallpaper != null) {
+            wallpaper = null;
+            wallpaperStamp = 0;
+            root.setBackground(Ui.pageBackground(this, glow));
+        }
         if (level < TRIM_MEMORY_UI_HIDDEN || sections.getChildCount() == 0) return;
         if (lifted != null) return;
         String[] key = focusKey();
@@ -1024,6 +1030,33 @@ public class HomeActivity extends Activity {
         // Images live outside the Java heap and are only freed when the collector runs; ask it
         // to run now, once, so the memory goes back to the TV while an app is playing.
         Runtime.getRuntime().gc();
+    }
+
+    // ---------------------------------------------------------------- background picture
+
+    private Drawable wallpaper;
+    /** Last-modified time of the picture shown, so a new file is picked up on return to Home. */
+    private long wallpaperStamp;
+
+    private void loadWallpaper() {
+        java.io.File f = Wallpaper.file(this);
+        long stamp = f == null ? 0 : f.lastModified();
+        if (stamp == wallpaperStamp) return;
+        wallpaperStamp = stamp;
+        if (f == null) {
+            wallpaper = null;
+            root.setBackground(Ui.pageBackground(this, glow));
+            return;
+        }
+        Bg.run(() -> {
+            Drawable d = Wallpaper.load(this);
+            Bg.ui(() -> {
+                if (isDestroyed()) return;
+                wallpaper = d;
+                root.setBackground(d == null ? Ui.pageBackground(this, glow)
+                        : new android.graphics.drawable.LayerDrawable(new Drawable[]{d, glow}));
+            });
+        });
     }
 
     // ---------------------------------------------------------------- hero
