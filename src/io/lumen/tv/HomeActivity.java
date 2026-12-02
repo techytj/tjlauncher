@@ -1040,7 +1040,7 @@ public class HomeActivity extends Activity {
 
     private void loadWallpaper() {
         java.io.File f = Wallpaper.file(this);
-        long stamp = f == null ? 0 : f.lastModified();
+        long stamp = f == null ? 0 : (f.getPath().hashCode() * 31L + f.lastModified());
         if (stamp == wallpaperStamp) return;
         wallpaperStamp = stamp;
         if (f == null) {

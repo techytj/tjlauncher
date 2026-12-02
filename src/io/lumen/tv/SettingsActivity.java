@@ -27,7 +27,7 @@ public class SettingsActivity extends Activity {
     private FrameLayout root;
     private ScrollView scroll;
     private OptionsSheet sheet;
-    private SettingTile launcherTile, sortTile, clockTile, usageTile;
+    private SettingTile launcherTile, sortTile, clockTile, usageTile, backgroundTile;
     private SettingTile rowsTile, jellyfinTile, nowTile, audioTile, keysTile, startTile, keyboardTile;
     /** True while waiting for the user to press the remote button for a new shortcut. */
     private boolean capturing;
@@ -143,6 +143,9 @@ public class SettingsActivity extends Activity {
             updateLumenTiles();
         });
         lumen.add(clockTile);
+        backgroundTile = new SettingTile(this, R.drawable.ic_image, "Background", "", tileH, false);
+        backgroundTile.setOnClickListener(v -> showBackgrounds());
+        lumen.add(backgroundTile);
         usageTile = new SettingTile(this, R.drawable.ic_chart, "Usage access", "", tileH, false);
         usageTile.setOnClickListener(v -> {
             if (!Nav.startAny(this, Nav.action(Settings.ACTION_USAGE_ACCESS_SETTINGS))) {
@@ -225,6 +228,8 @@ public class SettingsActivity extends Activity {
         launcherTile.setDescription(launcherStatus());
         sortTile.setDescription(Prefs.sortByUsage(this) ? "Most used first (automatic)" : "Your custom order");
         clockTile.setDescription(Prefs.clock24(this) ? "24-hour" : "12-hour");
+        java.io.File bgFile = Wallpaper.file(this);
+        backgroundTile.setDescription(bgFile == null ? "None · plain dark" : Wallpaper.label(bgFile));
         usageTile.setDescription(Usage.granted(this) ? "On · apps are ranked by watch time"
                 : "Off · press to allow, so TJLauncher can rank apps");
         int rows = Prefs.rows(this).size();
@@ -254,6 +259,29 @@ public class SettingsActivity extends Activity {
     private void sheet(String title, String sub, List<OptionsSheet.Option> o) {
         sheet = new OptionsSheet(this, root, scroll, title, sub, null, o);
         sheet.show();
+    }
+
+    /** Home background: none, or one of the pictures in the backgrounds folder. */
+    private void showBackgrounds() {
+        java.io.File current = Wallpaper.file(this);
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        o.add(opt(current == null ? R.drawable.ic_star : R.drawable.ic_remove, "None (plain dark)", () -> {
+            Prefs.setBackground(this, "");
+            updateLumenTiles();
+        }));
+        for (java.io.File f : Wallpaper.pictures(this)) {
+            boolean on = current != null && current.equals(f);
+            o.add(opt(on ? R.drawable.ic_star : R.drawable.ic_image, Wallpaper.label(f), () -> {
+                Prefs.setBackground(this, f.getName());
+                updateLumenTiles();
+            }));
+        }
+        java.io.File dir = Wallpaper.folder(this);
+        String where = dir == null ? "TJLauncher's backgrounds folder"
+                : dir.getPath().replace("/storage/emulated/0", "/sdcard");
+        sheet("Background", "The picture behind Home (★ = in use). It's shrunk and darkened so Home stays "
+                + "readable and light on memory.\n\nTo add pictures, copy them to " + where
+                + " with adb push or a file manager app.", o);
     }
 
     private static OptionsSheet.Option opt(int icon, String title, Runnable r) {

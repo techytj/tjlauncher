@@ -122,16 +122,14 @@ final class OptionsSheet {
         GradientDrawable bg = Ui.round(0x00FFFFFF, Ui.dp(a, 10));
         row.setBackground(bg);
         ImageView icon = new ImageView(a);
-        icon.setImageDrawable(a.getDrawable(o.icon).mutate());
-        icon.setImageTintList(ColorStateList.valueOf(Ui.TEXT));
-        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
+        icon.setImageDrawable(GlassIcon.of(a, o.icon, 32));
+        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)));
         TextView t = Ui.text(a, o.title, 16, Ui.TEXT, Ui.MEDIUM);
         LinearLayout.LayoutParams lp = Ui.wrap();
         lp.leftMargin = Ui.dp(a, 16);
         row.addView(t, lp);
         row.setOnFocusChangeListener((v, f) -> {
             bg.setColor(f ? 0xFFFFFFFF : 0x00FFFFFF);
-            icon.setImageTintList(ColorStateList.valueOf(f ? Ui.INK : Ui.TEXT));
             t.setTextColor(f ? Ui.INK : Ui.TEXT);
         });
         row.setOnClickListener(v -> {

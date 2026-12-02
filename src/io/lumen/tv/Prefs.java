@@ -249,6 +249,11 @@ final class Prefs {
 
     static void setClock24(Context c, boolean v) { sp(c).edit().putBoolean("clock24", v).apply(); }
 
+    /** Home background picture by file name, "" for none, null if never chosen (use the first one). */
+    static String background(Context c) { return sp(c).getString("background", null); }
+
+    static void setBackground(Context c, String name) { sp(c).edit().putString("background", name).apply(); }
+
     /** App opened automatically ("" for none), and when: at start-up and/or on waking. */
     static String startupPkg(Context c) { return sp(c).getString("startup_pkg", ""); }
 

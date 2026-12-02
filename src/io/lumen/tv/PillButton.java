@@ -25,8 +25,8 @@ final class PillButton extends LinearLayout {
         int h = Ui.dp(c, 44);
         setMinimumWidth(h);
         setMinimumHeight(h);
-        setPadding(Ui.dp(c, 12), 0, Ui.dp(c, 12), 0);
-        bg = Ui.round(0x1AFFFFFF, h / 2f);
+        setPadding(Ui.dp(c, 5), 0, Ui.dp(c, 5), 0);
+        bg = Ui.round(0x00FFFFFF, h / 2f);
         setBackground(bg);
         LayoutTransition lt = new LayoutTransition();
         lt.enableTransitionType(LayoutTransition.CHANGING);
@@ -34,21 +34,20 @@ final class PillButton extends LinearLayout {
         setLayoutTransition(lt);
 
         icon = new ImageView(c);
-        icon.setImageDrawable(Ui.tinted(c, iconRes, Ui.TEXT));
-        addView(icon, new LayoutParams(Ui.dp(c, 20), Ui.dp(c, 20)));
+        icon.setImageDrawable(GlassIcon.of(c, iconRes, 34));
+        addView(icon, new LayoutParams(Ui.dp(c, 34), Ui.dp(c, 34)));
         label = Ui.text(c, text, 15, Ui.INK, Ui.MEDIUM);
         label.setVisibility(GONE);
         LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         lp.leftMargin = Ui.dp(c, 8);
-        lp.rightMargin = Ui.dp(c, 4);
+        lp.rightMargin = Ui.dp(c, 10);
         addView(label, lp);
     }
 
     @Override
     protected void onFocusChanged(boolean f, int direction, Rect prev) {
         super.onFocusChanged(f, direction, prev);
-        bg.setColor(f ? 0xFFFFFFFF : 0x1AFFFFFF);
-        icon.setImageTintList(android.content.res.ColorStateList.valueOf(f ? Ui.INK : Ui.TEXT));
+        bg.setColor(f ? 0xFFFFFFFF : 0x00FFFFFF);
         label.setVisibility(f ? VISIBLE : GONE);
         Ui.focusScale(this, f, 1.06f);
     }

@@ -32,15 +32,14 @@ final class SettingTile extends LinearLayout {
         setBackground(bg);
 
         icon = new ImageView(c);
-        icon.setImageDrawable(c.getDrawable(iconRes).mutate());
-        icon.setImageTintList(ColorStateList.valueOf(featured ? 0xFFA8C7FF : Ui.TEXT));
-        addView(icon, new LayoutParams(Ui.dp(c, 26), Ui.dp(c, 26)));
+        icon.setImageDrawable(GlassIcon.of(c, iconRes, 40));
+        addView(icon, new LayoutParams(Ui.dp(c, 40), Ui.dp(c, 40)));
 
         title = Ui.text(c, titleText, 15, Ui.TEXT, Ui.MEDIUM);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LayoutParams tlp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = Ui.dp(c, 14);
+        tlp.topMargin = Ui.dp(c, 12);
         addView(title, tlp);
 
         desc = Ui.text(c, descText, 12, Ui.TEXT2, Ui.REGULAR);
@@ -60,7 +59,6 @@ final class SettingTile extends LinearLayout {
     protected void onFocusChanged(boolean f, int direction, Rect prev) {
         super.onFocusChanged(f, direction, prev);
         bg.setColor(f ? 0xFFFFFFFF : restColor);
-        icon.setImageTintList(ColorStateList.valueOf(f ? Ui.INK : Ui.TEXT));
         title.setTextColor(f ? Ui.INK : Ui.TEXT);
         desc.setTextColor(f ? 0xB30B0D12 : Ui.TEXT2);
         Ui.focusScale(this, f, 1.05f);
