@@ -4,7 +4,6 @@ import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -24,7 +23,6 @@ final class GlassOverlay extends Drawable {
     private final Paint depth = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path clip = new Path();
     private final RectF box = new RectF(), glossOval = new RectF(), rimBox = new RectF(), innerBox = new RectF();
 
     GlassOverlay(float radius, float density) {
@@ -38,8 +36,6 @@ final class GlassOverlay extends Drawable {
     protected void onBoundsChange(Rect b) {
         float w = b.width(), h = b.height();
         box.set(b);
-        clip.reset();
-        clip.addRoundRect(box, radius, radius, Path.Direction.CW);
 
         // Gloss: a wide curved sheet over the top ~45%, bright at the top edge.
         glossOval.set(b.left - w * 0.25f, b.top - h * 1.05f, b.right + w * 0.25f, b.top + h * 0.45f);
@@ -68,12 +64,10 @@ final class GlassOverlay extends Drawable {
 
     @Override
     public void draw(Canvas c) {
-        c.save();
-        c.clipPath(clip);
+        // The card's face already clips to its rounded corners, so no clip is needed here.
         c.drawRect(box, haze);
         c.drawRect(box, depth);
         c.drawOval(glossOval, gloss);
-        c.restore();
         c.drawRoundRect(innerBox, Math.max(0, radius - 3 * density), Math.max(0, radius - 3 * density), inner);
         c.drawRoundRect(rimBox, radius, radius, rim);
     }
