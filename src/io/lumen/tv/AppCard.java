@@ -74,6 +74,11 @@ final class AppCard extends FrameLayout {
             face.addView(col, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
 
+        // Crystal glass over the artwork: gloss, haze, depth and a light-catching rim.
+        View glass = new View(c);
+        glass.setBackground(new GlassOverlay(radius, c.getResources().getDisplayMetrics().density));
+        face.addView(glass, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
         badge = new ImageView(c);
         badge.setImageDrawable(Ui.tinted(c, R.drawable.ic_star, 0xFFFFD54F));
         int bp = Ui.dp(c, 4);
