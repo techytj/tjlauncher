@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.lumen.tv">
+    package="io.github.techytj.tjlauncher">
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Settings → Updates installs a newer TJLauncher (Android still asks you to confirm). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- A launcher must see every installed app and the settings screens it links to. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Jellyfin rows (your own server on the local network) and the network status icon. -->
@@ -14,7 +16,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Start-up app. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Audio format: only granted if the user runs "adb shell pm grant io.lumen.tv android.permission.DUMP". -->
+    <!-- Audio format: only granted if the user runs "adb shell pm grant io.github.techytj.tjlauncher android.permission.DUMP". -->
     <uses-permission android:name="android.permission.DUMP" />
 
     <queries>
@@ -35,7 +37,7 @@
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
-        android:theme="@style/Theme.Lumen"
+        android:theme="@style/Theme.TJLauncher"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true">
 
@@ -50,7 +52,7 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Lets the user choose Lumen as their Home app. Nothing changes until they approve it. -->
+            <!-- Lets the user choose TJLauncher as their Home app. Nothing changes until they approve it. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
@@ -73,6 +75,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- The installer's answer to an update (confirm screen, or why it failed). -->
+        <receiver android:name=".Updater$Result" android:exported="false" />
 
         <receiver android:name=".Startup" android:exported="true">
             <intent-filter>

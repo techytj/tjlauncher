@@ -1,5 +1,5 @@
 <resources>
-  <style name="Theme.Lumen" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+  <style name="Theme.TJLauncher" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
     <item name="android:windowBackground">@android:color/black</item>
     <item name="android:defaultFocusHighlightEnabled">false</item>
     <item name="android:windowContentOverlay">@null</item>

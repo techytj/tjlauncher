@@ -10,8 +10,12 @@ A sleek, remote-first launcher for Android TV and Google TV.
 - **Settings** – shortcuts straight to device settings pages (network, remotes, apps,
   power, developer options…). A shortcut only appears if it opens its own page on that
   device; everything else is under "All settings". Plus TJLauncher's own options:
-  default launcher, Home order (custom or most used), clock format, usage access and
-  "Rebuild Home".
+  default launcher, Home order (custom or most used), clock format, usage access,
+  "Rebuild Home" and **Updates**.
+- **Updates** – Settings → Updates checks GitHub for a newer release. "Update now"
+  downloads it, refuses it unless it matches the release's `SHA256SUMS-<version>.txt`,
+  then opens Android's installer to confirm. The first time, Android asks you to allow
+  TJLauncher to install apps (Settings → Apps → Special app access → Install unknown apps).
 
 Plain Java, no third-party libraries, minSdk 28 (Android 9), tested on an NVIDIA
 SHIELD TV Pro (Android 11) and a Chromecast with Google TV (Android 14).
@@ -30,13 +34,24 @@ override the defaults. Without a keystore, a debug key is created in `keystore/`
 (git-ignored). Use the same key for every build, or updates won't install over
 the old version.
 
+## Release
+
+```sh
+tools/release.sh    # builds 0.1.<commit count>, signs it, publishes the APK + SHA256SUMS
+```
+
+Release builds are signed with the key in `~/opencode/tjlauncher-android-signing/`
+(outside the repo). Every release must use that same key, or Settings → Updates can't
+install over the copy on the TV. Releases up to 0.1.40 used the old package name and
+debug key: uninstall that copy once, then install the new one.
+
 ## Install
 
 ```sh
 adb connect <tv-ip>:5555
 adb install -r build/tjlauncher.apk
 # Optional: let TJLauncher rank apps by watch time (or allow it in TJLauncher → Settings → Usage access)
-adb shell appops set io.lumen.tv GET_USAGE_STATS allow
+adb shell appops set io.github.techytj.tjlauncher GET_USAGE_STATS allow
 ```
 
 TJLauncher appears as a normal app on the existing home screen.
@@ -45,8 +60,8 @@ The rest of TJLauncher's features need a few one-time grants. TVs have no screen
 so they're done over adb:
 
 ```sh
-adb shell cmd notification allow_listener io.lumen.tv/io.lumen.tv.NowPlayingService   # Now playing
-adb shell pm grant io.lumen.tv android.permission.DUMP                                   # Audio format
+adb shell cmd notification allow_listener io.github.techytj.tjlauncher/io.github.techytj.tjlauncher.NowPlayingService   # Now playing
+adb shell pm grant io.github.techytj.tjlauncher android.permission.DUMP                                   # Audio format
 ```
 
 ### Chromecast with Google TV, step by step
@@ -70,9 +85,9 @@ pairing.
 
    ```sh
    adb install -r tjlauncher.apk
-   adb shell appops set io.lumen.tv GET_USAGE_STATS allow
-   adb shell cmd notification allow_listener io.lumen.tv/io.lumen.tv.NowPlayingService
-   adb shell pm grant io.lumen.tv android.permission.DUMP
+   adb shell appops set io.github.techytj.tjlauncher GET_USAGE_STATS allow
+   adb shell cmd notification allow_listener io.github.techytj.tjlauncher/io.github.techytj.tjlauncher.NowPlayingService
+   adb shell pm grant io.github.techytj.tjlauncher android.permission.DUMP
    ```
 
 4. Make TJLauncher the Home screen. Google TV's launcher ignores the Home-app choice, and its
@@ -82,15 +97,15 @@ pairing.
    ```sh
    adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
    adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
-   adb shell cmd package set-home-activity io.lumen.tv/.HomeActivity
+   adb shell cmd package set-home-activity io.github.techytj.tjlauncher/.HomeActivity
    ```
 
 5. Optional: TJLauncher's keyboard for every app, kept for good by turning off Gboard and voice
    typing ([details and undo](#keyboard-for-every-app)):
 
    ```sh
-   adb shell ime enable io.lumen.tv/.TJKeyboard
-   adb shell ime set io.lumen.tv/.TJKeyboard
+   adb shell ime enable io.github.techytj.tjlauncher/.TJKeyboard
+   adb shell ime set io.github.techytj.tjlauncher/.TJKeyboard
    adb shell ime disable com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME
    adb shell ime disable com.google.android.tts/com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService
    ```
@@ -123,8 +138,8 @@ TJLauncher includes a D-pad keyboard that any app can use (Symfonium, Plex, a br
 in place of the TV's keyboard or "type on your phone". TJLauncher → Settings → **Keyboard**, or:
 
 ```sh
-adb shell ime enable io.lumen.tv/.TJKeyboard
-adb shell ime set io.lumen.tv/.TJKeyboard
+adb shell ime enable io.github.techytj.tjlauncher/.TJKeyboard
+adb shell ime set io.github.techytj.tjlauncher/.TJKeyboard
 ```
 
 Android can switch back to a built-in keyboard on its own (the SHIELD drifted back to
@@ -133,7 +148,7 @@ uninstalled; `ime list -s` shows what's on:
 
 ```sh
 adb shell ime list -s                      # enabled keyboards
-adb shell ime disable <id>                 # for each one that isn't io.lumen.tv/.TJKeyboard
+adb shell ime disable <id>                 # for each one that isn't io.github.techytj.tjlauncher/.TJKeyboard
 ```
 
 On a SHIELD that's `com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`

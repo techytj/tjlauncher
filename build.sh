@@ -37,7 +37,7 @@ javac -nowarn -Xlint:-options -source 11 -target 11 -encoding UTF-8 -classpath "
 KS="${KEYSTORE:-keystore/debug.jks}"
 if [[ ! -f "$KS" ]]; then
   mkdir -p "$(dirname "$KS")"
-  keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias lumen \
+  keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias tjlauncher \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=TJLauncher Debug" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:${KS_PASS:-android}" --key-pass "pass:${KS_PASS:-android}" \
