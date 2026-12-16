@@ -14,7 +14,7 @@ A sleek, remote-first launcher for Android TV and Google TV.
   "Rebuild Home".
 
 Plain Java, no third-party libraries, minSdk 28 (Android 9), tested on an NVIDIA
-SHIELD TV Pro (Android 11).
+SHIELD TV Pro (Android 11) and a Chromecast with Google TV (Android 14).
 
 ## Build
 
@@ -40,6 +40,60 @@ adb shell appops set io.lumen.tv GET_USAGE_STATS allow
 ```
 
 TJLauncher appears as a normal app on the existing home screen.
+
+The rest of TJLauncher's features need a few one-time grants. TVs have no screen for these,
+so they're done over adb:
+
+```sh
+adb shell cmd notification allow_listener io.lumen.tv/io.lumen.tv.NowPlayingService   # Now playing
+adb shell pm grant io.lumen.tv android.permission.DUMP                                   # Audio format
+```
+
+### Chromecast with Google TV, step by step
+
+The Chromecast has no adb on port 5555; it uses Wireless debugging, which needs a one-time
+pairing.
+
+1. On the TV: Settings → System → About → press **Android TV OS build** 7 times to unlock
+   Developer options, then Settings → System → Developer options → turn on **Wireless debugging**.
+2. Wireless debugging → **Pair device with pairing code**. Keep that screen open, and on the computer:
+
+   ```sh
+   adb mdns services                         # shows _adb-tls-pairing and _adb-tls-connect ports
+   adb pair <tv-ip>:<pairing-port>           # enter the 6-digit code
+   adb connect <tv-ip>:<connect-port>
+   ```
+
+   Pairing is remembered. The connect port changes after a restart; `adb mdns services` shows
+   the new one.
+3. Install and grant, as above:
+
+   ```sh
+   adb install -r tjlauncher.apk
+   adb shell appops set io.lumen.tv GET_USAGE_STATS allow
+   adb shell cmd notification allow_listener io.lumen.tv/io.lumen.tv.NowPlayingService
+   adb shell pm grant io.lumen.tv android.permission.DUMP
+   ```
+
+4. Make TJLauncher the Home screen. Google TV's launcher ignores the Home-app choice, and its
+   setup wizard keeps a recovery screen on the Home button that shows a black screen once the
+   launcher is off, so both are turned off ([undo](#turning-the-stock-launcher-off)):
+
+   ```sh
+   adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
+   adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
+   adb shell cmd package set-home-activity io.lumen.tv/.HomeActivity
+   ```
+
+5. Optional: TJLauncher's keyboard for every app, kept for good by turning off Gboard and voice
+   typing ([details and undo](#keyboard-for-every-app)):
+
+   ```sh
+   adb shell ime enable io.lumen.tv/.TJKeyboard
+   adb shell ime set io.lumen.tv/.TJKeyboard
+   adb shell ime disable com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME
+   adb shell ime disable com.google.android.tts/com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService
+   ```
 
 ## Making TJLauncher the launcher (and switching back)
 
@@ -117,6 +171,3 @@ adb shell pm enable com.google.android.tungsten.setupwraith
 adb shell pm enable com.google.android.tvlauncher
 ```
 
-Tested on an NVIDIA SHIELD TV Pro (Android 11) and a Chromecast with Google TV (Android 14).
-On the Chromecast, adb goes over Wireless debugging: pair once with `adb pair <ip>:<pairing-port>`,
-then `adb connect <ip>:<port>` (`adb mdns services` lists both ports).
