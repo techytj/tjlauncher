@@ -71,8 +71,30 @@ in place of the TV's keyboard or "type on your phone". TJLauncher â†’ Settings â
 ```sh
 adb shell ime enable io.lumen.tv/.TJKeyboard
 adb shell ime set io.lumen.tv/.TJKeyboard
-# undo (SHIELD's default):
-adb shell ime set com.google.android.tv.remote.service/.ImeBridgeService
+```
+
+Android can switch back to a built-in keyboard on its own (the SHIELD drifted back to
+Gboard). To keep TJLauncher's keyboard for good, turn the other keyboards off. Nothing is
+uninstalled; `ime list -s` shows what's on:
+
+```sh
+adb shell ime list -s                      # enabled keyboards
+adb shell ime disable <id>                 # for each one that isn't io.lumen.tv/.TJKeyboard
+```
+
+On a SHIELD that's `com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME`
+(Gboard), `com.google.android.leanback.ime/com.google.leanback.ime.LeanbackImeService` and
+`com.google.android.tv.remote.service/.ImeBridgeService`; on a Chromecast with Google TV, Gboard
+and `com.google.android.tts/com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService`.
+Turning off `ImeBridgeService` also turns off typing from the Google TV phone app. Voice search
+on the remote still works.
+
+Undo:
+
+```sh
+adb shell ime enable com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME
+adb shell ime set com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME
+adb shell ime enable com.google.android.tv.remote.service/.ImeBridgeService   # SHIELD: phone typing
 ```
 
 ### Turning the stock launcher off
