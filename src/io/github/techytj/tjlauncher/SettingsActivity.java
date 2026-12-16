@@ -32,8 +32,6 @@ public class SettingsActivity extends Activity {
     /** The Updates card while it's open, and the phase it shows. */
     private OptionsSheet updSheet;
     private Updater.Phase updShown;
-    /** When Settings last looked for an update in the background (once every few hours). */
-    private static long lastQuietCheck;
     /** True while waiting for the user to press the remote button for a new shortcut. */
     private boolean capturing;
     private int tileW, tileH, gap;
@@ -48,11 +46,6 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Updater.listen(this::onUpdateChanged);
-        long now = System.currentTimeMillis();
-        if (Updater.phase() == Updater.Phase.IDLE && Updater.newer() == null && now - lastQuietCheck > 6 * 3600_000L) {
-            lastQuietCheck = now;
-            Updater.check(this);
-        }
         updateTJLauncherTiles();
     }
 
