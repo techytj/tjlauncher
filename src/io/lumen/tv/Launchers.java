@@ -129,12 +129,47 @@ final class Launchers {
         return lumenIsHome(c) || HomeButtonService.enabled(c);
     }
 
-    static String disableCommand(String pkg) {
-        return "adb shell pm disable-user --user 0 " + pkg;
+    private static final String GTV_LAUNCHER = "com.google.android.apps.tv.launcherx";
+    private static final String GTV_SETUP = "com.google.android.tungsten.setupwraith";
+
+    /**
+     * Packages to turn off along with a stock launcher. On Google TV, the setup wizard's recovery
+     * screen claims HOME at a higher priority than any app, so with only the launcher off the Home
+     * button opens a black screen (seen on a Chromecast with Google TV, Android 14).
+     */
+    private static List<String> withCompanions(Context c, String pkg) {
+        List<String> out = new ArrayList<>();
+        if (GTV_LAUNCHER.equals(pkg) && installed(c, GTV_SETUP)) out.add(GTV_SETUP);
+        out.add(pkg);
+        return out;
     }
 
-    static String enableCommand(String pkg) {
-        return "adb shell pm enable " + pkg;
+    private static boolean installed(Context c, String pkg) {
+        try {
+            c.getPackageManager().getApplicationInfo(pkg, PackageManager.MATCH_DISABLED_COMPONENTS);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    static String disableCommand(Context c, String pkg) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : withCompanions(c, pkg)) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append("adb shell pm disable-user --user 0 ").append(p);
+        }
+        return sb.toString();
+    }
+
+    static String enableCommand(Context c, String pkg) {
+        List<String> pkgs = withCompanions(c, pkg);
+        StringBuilder sb = new StringBuilder();
+        for (int i = pkgs.size() - 1; i >= 0; i--) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append("adb shell pm enable ").append(pkgs.get(i));
+        }
+        return sb.toString();
     }
 
     /** Package of the current default Home app, or null when the user hasn't chosen one. */

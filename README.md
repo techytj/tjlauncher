@@ -84,9 +84,17 @@ devices do this. TJLauncher detects it and shows the commands below in Default l
 disable the stock one over adb. That's reversible:
 
 ```sh
-adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx   # Google TV
-adb shell pm disable-user --user 0 com.google.android.tvlauncher          # Android TV
+# Google TV: the setup wizard's recovery screen must go too, or Home opens a black screen
+adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
+adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
+# Android TV:
+adb shell pm disable-user --user 0 com.google.android.tvlauncher
 # undo:
 adb shell pm enable com.google.android.apps.tv.launcherx
+adb shell pm enable com.google.android.tungsten.setupwraith
 adb shell pm enable com.google.android.tvlauncher
 ```
+
+Tested on an NVIDIA SHIELD TV Pro (Android 11) and a Chromecast with Google TV (Android 14).
+On the Chromecast, adb goes over Wireless debugging: pair once with `adb pair <ip>:<pairing-port>`,
+then `adb connect <ip>:<port>` (`adb mdns services` lists both ports).

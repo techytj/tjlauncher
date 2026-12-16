@@ -661,7 +661,7 @@ public class SettingsActivity extends Activity {
             if (off != null) {
                 String name = Launchers.label(this, off);
                 sub.append("TJLauncher answers the Home button because ").append(name).append(" is turned off. To switch back, turn ")
-                        .append(name).append(" on again from a computer:\n\n").append(Launchers.enableCommand(off));
+                        .append(name).append(" on again from a computer:\n\n").append(Launchers.enableCommand(this, off));
             } else {
                 sub.append("TJLauncher answers the Home button. Android asks you to confirm any change.");
                 if (!Launchers.others(this).isEmpty()) {
@@ -686,8 +686,8 @@ public class SettingsActivity extends Activity {
             sub.append(Launchers.lumenChosen(this) ? "You chose TJLauncher, but on" : "On").append(" this device ").append(name)
                     .append(" always takes the Home button, whatever you choose. Two ways round it:\n\n")
                     .append("• Home button override: TJLauncher catches the Home button itself. You turn it on in Accessibility settings, and off again there.\n\n")
-                    .append("• Or turn ").append(name).append(" off from a computer:\n").append(Launchers.disableCommand(pkg))
-                    .append("\nNothing is uninstalled. To undo it:\n").append(Launchers.enableCommand(pkg));
+                    .append("• Or turn ").append(name).append(" off from a computer:\n").append(Launchers.disableCommand(this, pkg))
+                    .append("\nNothing is uninstalled. To undo it:\n").append(Launchers.enableCommand(this, pkg));
             o.add(new OptionsSheet.Option(R.drawable.ic_star, "Use Home button override", this::explainOverride));
             o.add(new OptionsSheet.Option(R.drawable.ic_open, "Open " + name, () -> Launchers.openStock(this)));
         } else {
