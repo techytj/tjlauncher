@@ -239,6 +239,12 @@ public class HomeActivity extends Activity {
         PillButton settings = new PillButton(this, R.drawable.ic_settings, "Settings");
         settings.setOnClickListener(v -> Nav.page(this, SettingsActivity.class));
         List<View> pills = new ArrayList<>(java.util.Arrays.asList(search, apps));
+        // The TV's HDMI inputs, only on TVs with Android TV / Google TV built in.
+        if (Inputs.supported(this)) {
+            PillButton inputs = new PillButton(this, R.drawable.ic_tv, "Inputs");
+            inputs.setOnClickListener(v -> showInputs());
+            pills.add(inputs);
+        }
         // Picture-in-picture, only on devices that support it (SHIELD and most Android TV 8+).
         if (Pip.supported(this)) {
             PillButton pip = new PillButton(this, R.drawable.ic_pip, "PiP");
@@ -1101,6 +1107,24 @@ public class HomeActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- sheets
+
+    /** The TV's inputs; picking one switches the TV to it. */
+    private void showInputs() {
+        List<OptionsSheet.Option> o = new ArrayList<>();
+        for (Inputs.Input in : Inputs.list(this)) {
+            String title = in.connected ? in.label : in.label + " · nothing connected";
+            o.add(new OptionsSheet.Option(R.drawable.ic_tv, title, () -> {
+                if (!Inputs.open(this, in)) Nav.toast(this, "Couldn't switch to " + in.label);
+            }));
+        }
+        if (o.isEmpty()) {
+            Nav.toast(this, "This TV has no inputs to switch to");
+            return;
+        }
+        o.add(new OptionsSheet.Option(R.drawable.ic_remove, "Close", () -> {}));
+        sheet = new OptionsSheet(this, root, content, "Inputs", "Switch the TV to another input. Press Home to come back.", null, o);
+        sheet.show();
+    }
 
     /** What TJLauncher can offer for picture-in-picture: how it works, apps that support it, settings. */
     private void showPip() {
